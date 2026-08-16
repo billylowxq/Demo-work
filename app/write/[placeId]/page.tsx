@@ -17,7 +17,7 @@ const SEV_COLOR: Record<Severity, string> = {
 export default function WriteReview({ params }: { params: Promise<{ placeId: string }> }) {
   const { placeId } = use(params)
   const router = useRouter()
-  const { places, me, previewAudit, submitReview } = useStore()
+  const { places, me, isGuest, previewAudit, submitReview } = useStore()
   const place = places.find((p) => p.id === placeId)
 
   const [rating, setRating] = useState(4)
@@ -36,6 +36,27 @@ export default function WriteReview({ params }: { params: Promise<{ placeId: str
   )
 
   if (!place) return <main className="p-6 text-sm text-[#a6998a]">Venue not found.</main>
+
+  if (isGuest) {
+    return (
+      <main className="p-6">
+        <h1 className="text-lg font-bold">Sign in to review</h1>
+        <p className="mt-2 text-sm leading-relaxed text-[#a6998a]">
+          Reading is open to everyone. Writing needs a verified account — credibility only means
+          something if it is attached to a real, persistent identity.
+        </p>
+        <Link
+          href="/auth"
+          className="mt-4 block rounded-xl bg-[#f5a524] py-3 text-center text-sm font-bold text-[#100e0c]"
+        >
+          Sign in
+        </Link>
+        <Link href={`/place/${place.id}`} className="mt-2 block py-2 text-center text-sm text-[#a6998a]">
+          Back to {place.name}
+        </Link>
+      </main>
+    )
+  }
 
   if (!canReview(me)) {
     return (

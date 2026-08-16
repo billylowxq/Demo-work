@@ -1,24 +1,42 @@
 'use client'
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { PLACES, REVIEWS, USERS, CURRENT_USER_ID } from './demo-data'
 import type { Place, Review, User, Vote } from './types'
 import { auditReview, type AuditResult } from './audit'
 import { POINTS, applyVoteToAuthor, enforceStatus } from './scoring'
+import { CLOUD_ENABLED, supabase } from './supabase/client'
+import * as repo from './repo'
 
 const STORAGE_KEY = 'honest-app:v1'
 
+/** Stand-in profile for a signed-out visitor in cloud mode. Browsing is
+ *  open to everyone; writing and voting are not. */
+const GUEST: User = {
+  id: 'guest',
+  username: 'guest',
+  joinedAt: '',
+  credibility: 0,
+  verifiedReviews: 0,
+  upvotesReceived: 0,
+  downvotesReceived: 0,
+  status: 'active',
+}
+
 interface State {
   users: Record<string, User>
+  places: Place[]
   reviews: Review[]
   votes: Vote[]
   currentUserId: string
 }
 
 interface Ctx extends State {
-  places: Place[]
   me: User
   ready: boolean
+  mode: 'local' | 'cloud'
+  isGuest: boolean
+  error: string | null
   reviewsFor: (placeId: string) => Review[]
   liveReviewsFor: (placeId: string) => Review[]
   myVote: (reviewId: string) => 1 | -1 | 0
@@ -29,45 +47,98 @@ interface Ctx extends State {
   adminBan: (userId: string) => void
   switchUser: (userId: string) => void
   reset: () => void
+  refresh: () => Promise<void>
+  signIn: (email: string) => Promise<{ ok: boolean; message: string }>
+  signOut: () => Promise<void>
 }
 
 const StoreContext = createContext<Ctx | null>(null)
 
-function initialState(): State {
+function localSeed(): State {
   return {
     users: Object.fromEntries(USERS.map((u) => [u.id, u])),
+    places: PLACES,
     reviews: REVIEWS,
     votes: [],
     currentUserId: CURRENT_USER_ID,
   }
 }
 
+function emptyState(): State {
+  return { users: {}, places: [], reviews: [], votes: [], currentUserId: 'guest' }
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>(initialState)
+  const mode: 'local' | 'cloud' = CLOUD_ENABLED ? 'cloud' : 'local'
+  const [state, setState] = useState<State>(() => (CLOUD_ENABLED ? emptyState() : localSeed()))
   const [ready, setReady] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
-  // Hydrate after mount so server and client markup match.
-  useEffect(() => {
+  const refresh = useCallback(async () => {
+    if (mode !== 'cloud') return
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY)
-      if (raw) setState(JSON.parse(raw) as State)
-    } catch {
-      /* corrupt payload — fall back to seed */
+      const snap = await repo.loadSnapshot()
+      if (!snap) return
+      setState({
+        users: snap.users,
+        places: snap.places,
+        reviews: snap.reviews,
+        votes: snap.votes,
+        currentUserId: snap.meId ?? 'guest',
+      })
+      setError(null)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not reach the database')
     }
-    setReady(true)
-  }, [])
+  }, [mode])
 
+  // Boot: hydrate from localStorage (local mode) or the database (cloud mode).
   useEffect(() => {
-    if (!ready) return
+    let cancelled = false
+
+    async function boot() {
+      if (mode === 'cloud') {
+        await refresh()
+      } else {
+        try {
+          const raw = window.localStorage.getItem(STORAGE_KEY)
+          if (raw && !cancelled) {
+            const parsed = JSON.parse(raw) as Partial<State>
+            // Places always come from source, never from stale storage, so
+            // seed changes are picked up without the user clearing state.
+            setState({ ...localSeed(), ...parsed, places: PLACES })
+          }
+        } catch {
+          /* corrupt payload — fall back to seed */
+        }
+      }
+      if (!cancelled) setReady(true)
+    }
+
+    boot()
+
+    const sb = supabase()
+    const sub = sb?.auth.onAuthStateChange(() => { refresh() })
+    return () => {
+      cancelled = true
+      sub?.data.subscription.unsubscribe()
+    }
+  }, [mode, refresh])
+
+  // Persist local mode only. Cloud mode's source of truth is Postgres.
+  useEffect(() => {
+    if (!ready || mode === 'cloud') return
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      const { users, reviews, votes, currentUserId } = state
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ users, reviews, votes, currentUserId }))
     } catch {
       /* quota — non-fatal for a prototype */
     }
-  }, [state, ready])
+  }, [state, ready, mode])
 
   const value = useMemo<Ctx>(() => {
-    const me = state.users[state.currentUserId]
+    const isGuest = mode === 'cloud' && state.currentUserId === 'guest'
+    const me = state.users[state.currentUserId] ?? GUEST
 
     const reviewsFor = (placeId: string) => state.reviews.filter((r) => r.placeId === placeId)
     const liveReviewsFor = (placeId: string) =>
@@ -79,27 +150,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     function buildContext(placeId: string) {
-      const mine = state.reviews
-        .filter((r) => r.authorId === state.currentUserId)
-        .map((r) => r.body)
-      const venue = state.reviews
-        .filter((r) => r.placeId === placeId && r.authorId !== state.currentUserId)
+      const authorHistory = state.reviews.filter((r) => r.authorId === me.id).map((r) => r.body)
+      const venueReviews = state.reviews
+        .filter((r) => r.placeId === placeId && r.authorId !== me.id)
         .map((r) => r.body)
       const today = new Date().toDateString()
       const reviewsToday = state.reviews.filter(
-        (r) => r.authorId === state.currentUserId && new Date(r.createdAt).toDateString() === today
+        (r) => r.authorId === me.id && new Date(r.createdAt).toDateString() === today
       ).length
-      return { authorHistory: mine, venueReviews: venue, reviewsToday }
+      return { authorHistory, venueReviews, reviewsToday }
     }
 
     const previewAudit = (placeId: string, body: string) => auditReview(body, buildContext(placeId))
 
     const submitReview = (placeId: string, rating: number, body: string) => {
+      // The gate runs client-side for instant feedback. The database
+      // constraints are what actually protect the data.
       const result = auditReview(body, buildContext(placeId))
       if (result.verdict === 'reject') return result
 
+      const status: Review['status'] = result.verdict === 'pass' ? 'live' : 'held'
+      const heldReason =
+        status === 'held'
+          ? result.signals.find((x) => x.severity === 'fail' || x.severity === 'warn')?.detail
+          : undefined
+
+      if (mode === 'cloud') {
+        repo
+          .insertReview({ placeId, rating, body, status, auditScore: result.score, heldReason })
+          .then(refresh)
+          .catch((e) => setError(e instanceof Error ? e.message : 'Could not save review'))
+        return result
+      }
+
       setState((s) => {
-        const status: Review['status'] = result.verdict === 'pass' ? 'live' : 'held'
         const isFirst = !s.reviews.some((r) => r.placeId === placeId && r.status === 'live')
         const review: Review = {
           id: `r-${Date.now()}`,
@@ -112,12 +196,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           createdAt: new Date().toISOString(),
           upvotes: 0,
           downvotes: 0,
-          heldReason:
-            status === 'held'
-              ? result.signals.find((x) => x.severity === 'fail' || x.severity === 'warn')?.detail
-              : undefined,
+          heldReason,
         }
-
         const users = { ...s.users }
         if (status === 'live') {
           const author = users[s.currentUserId]
@@ -128,7 +208,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             verifiedReviews: author.verifiedReviews + 1,
           })
         }
-
         return { ...s, reviews: [review, ...s.reviews], users }
       })
 
@@ -136,6 +215,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     const castVote = (reviewId: string, value: 1 | -1) => {
+      if (mode === 'cloud') {
+        repo
+          .writeVote(reviewId, value, myVote(reviewId))
+          .then(refresh)
+          .catch((e) => setError(e instanceof Error ? e.message : 'Could not record vote'))
+        return
+      }
+
       setState((s) => {
         const review = s.reviews.find((r) => r.id === reviewId)
         if (!review || review.authorId === s.currentUserId) return s
@@ -143,19 +230,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const existing = s.votes.find((v) => v.reviewId === reviewId && v.voterId === s.currentUserId)
         const votes = s.votes.filter((v) => !(v.reviewId === reviewId && v.voterId === s.currentUserId))
         const users = { ...s.users }
-        const author = users[review.authorId]
         let up = review.upvotes
         let down = review.downvotes
-        let updated = author
+        let updated = users[review.authorId]
 
-        // Undo the previous vote's effect first.
         if (existing) {
           if (existing.value === 1) {
             up -= 1
-            updated = { ...updated, credibility: updated.credibility - POINTS.upvoteReceived, upvotesReceived: updated.upvotesReceived - 1 }
+            updated = {
+              ...updated,
+              credibility: updated.credibility - POINTS.upvoteReceived,
+              upvotesReceived: updated.upvotesReceived - 1,
+            }
           } else {
             down -= 1
-            updated = { ...updated, credibility: updated.credibility - POINTS.downvoteReceived, downvotesReceived: updated.downvotesReceived - 1 }
+            updated = {
+              ...updated,
+              credibility: updated.credibility - POINTS.downvoteReceived,
+              downvotesReceived: updated.downvotesReceived - 1,
+            }
           }
         }
 
@@ -176,6 +269,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     const adminSetStatus = (reviewId: string, status: Review['status']) => {
+      if (mode === 'cloud') {
+        repo
+          .setReviewStatus(reviewId, status)
+          .then(refresh)
+          .catch((e) => setError(e instanceof Error ? e.message : 'Could not update review'))
+        return
+      }
+
       setState((s) => {
         const review = s.reviews.find((r) => r.id === reviewId)
         if (!review) return s
@@ -196,35 +297,59 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           })
         }
 
-        return {
-          ...s,
-          users,
-          reviews: s.reviews.map((r) => (r.id === reviewId ? { ...r, status } : r)),
-        }
+        return { ...s, users, reviews: s.reviews.map((r) => (r.id === reviewId ? { ...r, status } : r)) }
       })
     }
 
     const adminBan = (userId: string) => {
-      setState((s) => ({
-        ...s,
-        users: { ...s.users, [userId]: { ...s.users[userId], status: 'banned' } },
-      }))
+      if (mode === 'cloud') {
+        repo
+          .banUser(userId)
+          .then(refresh)
+          .catch((e) => setError(e instanceof Error ? e.message : 'Could not ban user'))
+        return
+      }
+      setState((s) => ({ ...s, users: { ...s.users, [userId]: { ...s.users[userId], status: 'banned' } } }))
     }
 
-    const switchUser = (userId: string) => setState((s) => ({ ...s, currentUserId: userId }))
+    // Prototype-only affordances; inert in cloud mode where identity is real.
+    const switchUser = (userId: string) => {
+      if (mode === 'cloud') return
+      setState((s) => ({ ...s, currentUserId: userId }))
+    }
 
     const reset = () => {
+      if (mode === 'cloud') return
       try {
         window.localStorage.removeItem(STORAGE_KEY)
       } catch {}
-      setState(initialState())
+      setState(localSeed())
+    }
+
+    const signIn = async (email: string) => {
+      const sb = supabase()
+      if (!sb) return { ok: false, message: 'Cloud mode is off — no database configured.' }
+      const { error } = await sb.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined },
+      })
+      return error
+        ? { ok: false, message: error.message }
+        : { ok: true, message: 'Check your email for a sign-in link.' }
+    }
+
+    const signOut = async () => {
+      await supabase()?.auth.signOut()
+      await refresh()
     }
 
     return {
       ...state,
-      places: PLACES,
       me,
       ready,
+      mode,
+      isGuest,
+      error,
       reviewsFor,
       liveReviewsFor,
       myVote,
@@ -235,8 +360,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       adminBan,
       switchUser,
       reset,
+      refresh,
+      signIn,
+      signOut,
     }
-  }, [state, ready])
+  }, [state, ready, mode, error, refresh])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

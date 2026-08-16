@@ -7,7 +7,7 @@ import { POINTS, RESTRICT_BELOW, TIERS, tierFor } from '@/lib/scoring'
 import { Header, Stars, TierBadge } from '@/components/ui'
 
 export default function Profile() {
-  const { me, users, reviews, places, switchUser, reset } = useStore()
+  const { me, users, reviews, places, switchUser, reset, mode, isGuest, signOut } = useStore()
   const tier = tierFor(me.credibility)
   const next = TIERS[TIERS.findIndex((t) => t.id === tier.id) + 1]
   const progress = next
@@ -118,7 +118,17 @@ export default function Profile() {
           )}
         </div>
 
-        {/* Prototype-only control. Remove before public launch. */}
+        {mode === 'cloud' && (
+          <button
+            onClick={() => signOut()}
+            className="mt-6 w-full rounded-xl border border-[#332c25] py-2.5 text-sm text-[#a6998a]"
+          >
+            Sign out
+          </button>
+        )}
+
+        {/* Prototype-only controls; hidden once real accounts exist. */}
+        {mode === 'local' && (
         <div className="mt-8 rounded-2xl border border-dashed border-[#332c25] p-3.5">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6f6459]">
             Prototype controls
@@ -145,6 +155,16 @@ export default function Profile() {
             Reset all prototype data
           </button>
         </div>
+        )}
+
+        {isGuest && (
+          <Link
+            href="/auth"
+            className="mt-6 block rounded-xl bg-[#f5a524] py-3 text-center text-sm font-bold text-[#100e0c]"
+          >
+            Sign in to start reviewing
+          </Link>
+        )}
       </div>
     </main>
   )
