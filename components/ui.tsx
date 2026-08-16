@@ -152,13 +152,13 @@ export function Crest({
 }) {
   return (
     <header
-      className="paper-grain relative overflow-hidden px-5 pt-7 pb-6"
+      className="paper-grain relative overflow-hidden pt-7 pb-6 lg:pt-11 lg:pb-10"
       style={{ background: `linear-gradient(160deg, ${C.ink} 0%, ${C.navy} 70%, ${C.blue} 140%)` }}
     >
-      <div className="relative flex items-start justify-between gap-3">
+      <div className="wrap relative flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-extrabold tracking-tight text-[#fdf9f0]">{title}</h1>
-          {subtitle && <p className="mt-1 text-[13px] text-[#cfd9e6]">{subtitle}</p>}
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#fdf9f0] lg:text-[36px]">{title}</h1>
+          {subtitle && <p className="mt-1 text-[13px] text-[#cfd9e6] lg:mt-2 lg:text-[15px]">{subtitle}</p>}
         </div>
         {right}
       </div>
@@ -166,7 +166,7 @@ export function Crest({
       <svg
         viewBox="0 0 390 16"
         preserveAspectRatio="none"
-        className="absolute inset-x-0 bottom-[-1px] h-4 w-full"
+        className="absolute inset-x-0 bottom-[-1px] h-4 w-full lg:h-6"
       >
         <path d="M0 10c40-9 74 6 116 1s70-11 108-5 88 12 130 6 36-4 36-4v10H0z" fill={C.paper} />
       </svg>

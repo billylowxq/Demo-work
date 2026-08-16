@@ -40,8 +40,8 @@ export default function WriteReview({ params }: { params: Promise<{ placeId: str
 
   if (isGuest) {
     return (
-      <main className="p-6">
-        <h1 className="text-lg font-extrabold" style={{ color: C.ink }}>Sign in to review</h1>
+      <main className="p-6 lg:mx-auto lg:max-w-lg lg:py-16">
+        <h1 className="text-lg font-extrabold lg:text-2xl" style={{ color: C.ink }}>Sign in to review</h1>
         <p className="mt-2 text-sm leading-relaxed" style={{ color: C.muted }}>
           Reading is open to everyone. Writing needs a verified account — credibility only means
           something if it is attached to a real, persistent identity.
@@ -62,8 +62,8 @@ export default function WriteReview({ params }: { params: Promise<{ placeId: str
 
   if (!canReview(me)) {
     return (
-      <main className="p-6">
-        <h1 className="text-lg font-extrabold" style={{ color: C.chili }}>Posting restricted</h1>
+      <main className="p-6 lg:mx-auto lg:max-w-lg lg:py-16">
+        <h1 className="text-lg font-extrabold lg:text-2xl" style={{ color: C.chili }}>Posting restricted</h1>
         <p className="mt-2 text-sm leading-relaxed" style={{ color: C.muted }}>
           Your credibility has dropped below the threshold, so you cannot post new reviews right now.
           Your existing reviews stay visible. This is recoverable — you can appeal from your profile.
@@ -78,7 +78,7 @@ export default function WriteReview({ params }: { params: Promise<{ placeId: str
   if (submitted) {
     const passed = submitted.verdict === 'pass'
     return (
-      <main className="flex min-h-[76vh] flex-col items-center justify-center px-8 text-center">
+      <main className="mx-auto flex min-h-[76vh] max-w-lg flex-col items-center justify-center px-8 text-center">
         <div
           className="pop-in flex h-24 w-24 items-center justify-center rounded-full text-4xl"
           style={{ background: passed ? C.leaf : C.gold, color: '#fffdf8' }}
@@ -123,25 +123,32 @@ export default function WriteReview({ params }: { params: Promise<{ placeId: str
   return (
     <main>
       <header
-        className="paper-grain relative px-5 pt-6 pb-7"
+        className="paper-grain relative pt-6 pb-7 lg:pt-9 lg:pb-10"
         style={{ background: `linear-gradient(160deg, ${C.ink} 0%, ${C.navy} 100%)` }}
       >
+        <div className="wrap relative">
         <Link href={`/place/${place.id}`} className="relative inline-flex items-center gap-1 text-xs font-semibold text-[#cfd9e6]">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
             <path d="M15 6l-6 6 6 6" />
           </svg>
           Cancel
         </Link>
-        <h1 className="relative mt-3 text-xl font-extrabold leading-tight text-[#fdf9f0]">
+        <h1 className="relative mt-3 text-xl font-extrabold leading-tight text-[#fdf9f0] lg:text-[30px]">
           Review {place.name}
         </h1>
-        <p className="relative mt-1 text-[12px] text-[#cfd9e6]">{place.cuisine} · {place.area}</p>
-        <svg viewBox="0 0 390 16" preserveAspectRatio="none" className="absolute inset-x-0 bottom-[-1px] h-4 w-full">
+        <p className="relative mt-1 text-[12px] text-[#cfd9e6] lg:text-[14px]">{place.cuisine} · {place.area}</p>
+        </div>
+        <svg viewBox="0 0 390 16" preserveAspectRatio="none" className="absolute inset-x-0 bottom-[-1px] h-4 w-full lg:h-6">
           <path d="M0 10c40-9 74 6 116 1s70-11 108-5 88 12 130 6 36-4 36-4v10H0z" fill={C.paper} />
         </svg>
       </header>
 
-      <div className="px-5 pt-5">
+      {/* Composer left, live gate right. On a phone the gate sits under
+          the textarea because there is nowhere else for it; on a desktop
+          it can stay beside what you are typing, which is the whole point
+          of showing the audit live. */}
+      <div className="wrap pt-5 pb-10 lg:pt-9 lg:pb-16 xl:grid xl:grid-cols-[minmax(0,1fr)_380px] xl:items-start xl:gap-x-9">
+        <div className="xl:col-start-1 xl:row-start-1">
         <label className="text-[11px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>
           Your rating
         </label>
@@ -150,7 +157,7 @@ export default function WriteReview({ params }: { params: Promise<{ placeId: str
             <button
               key={n}
               onClick={() => setRating(n)}
-              className="cut flex-1 rounded-xl py-3 text-sm font-extrabold transition-transform duration-150 active:scale-95"
+              className="cut flex-1 cursor-pointer rounded-xl py-3 text-sm font-extrabold transition-transform duration-150 active:scale-95 lg:py-3.5"
               style={{
                 background: rating >= n ? C.gold : C.card,
                 color: rating >= n ? '#fffdf8' : C.muted,
@@ -178,8 +185,11 @@ export default function WriteReview({ params }: { params: Promise<{ placeId: str
           style={{ background: C.card, color: C.ink }}
         />
 
+        </div>
+
         {/* ---- live audit ---- */}
-        <p className="mt-4 mb-2 text-[11px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>
+        <div className="xl:col-start-2 xl:row-start-1 xl:sticky xl:top-6">
+        <p className="mt-4 mb-2 text-[11px] font-bold uppercase tracking-wide xl:mt-0" style={{ color: C.muted }}>
           Audit gate · live
         </p>
 
@@ -242,10 +252,13 @@ export default function WriteReview({ params }: { params: Promise<{ placeId: str
           </div>
         )}
 
+        </div>
+
+        <div className="xl:col-start-1 xl:row-start-2">
         <button
           disabled={blocked}
           onClick={() => setSubmitted(submitReview(placeId, rating, body))}
-          className="cut-lift mt-4 w-full rounded-2xl py-4 text-sm font-extrabold transition-transform duration-150 active:scale-[0.98] disabled:cursor-not-allowed"
+          className="lift cut-lift mt-4 w-full cursor-pointer rounded-2xl py-4 text-sm font-extrabold transition-transform duration-150 active:scale-[0.98] disabled:cursor-not-allowed"
           style={{
             background: blocked ? C.paper2 : audit?.verdict === 'pass' ? C.leaf : C.gold,
             color: blocked ? C.muted : '#fffdf8',
@@ -264,6 +277,7 @@ export default function WriteReview({ params }: { params: Promise<{ placeId: str
           &ldquo;Verified&rdquo; means this passed the audit and your account is email-verified. It does
           not mean we confirmed you ate here. We say so plainly rather than overclaim.
         </p>
+        </div>
       </div>
     </main>
   )

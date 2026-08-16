@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { Map as LeafletMap, Marker } from 'leaflet'
 import { C } from './ui'
 
 /* Real geotagged map, styled to the app.
@@ -32,7 +33,10 @@ interface Props {
   pins: MapPin[]
   center?: [number, number]
   zoom?: number
+  /** Height on phones. */
   height?: number
+  /** Height from 1024px up, where the map sits in a tall sticky rail. */
+  heightLg?: number
   interactive?: boolean
   onSelect?: (id: string) => void
 }
@@ -61,24 +65,57 @@ export default function VenueMap({
   center,
   zoom = 15,
   height = 220,
+  heightLg,
   interactive = true,
   onSelect,
 }: Props) {
   const host = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<unknown>(null)
+  const mapRef = useRef<LeafletMap | null>(null)
+  const markers = useRef<Map<string, { marker: Marker; state: string }>>(new Map())
+  const lastFit = useRef('')
   const [failed, setFailed] = useState(false)
+  /* Bumped once the Leaflet instance exists. The marker effect below runs
+     before the async boot resolves on first mount, so without this it
+     would find no map, bail, and never be asked again. */
+  const [mapEpoch, setMapEpoch] = useState(0)
 
+  /* The caller builds `pins` inline from a filtered list, so the array is a
+     new object on every keystroke in the search box. Keying the effects on
+     identity tore the whole map down and rebuilt it per render — invisible
+     on the phone build where the map was behind a toggle, extremely visible
+     on desktop where it is always on screen. Everything below keys off a
+     value signature instead, and markers are swapped in place. */
+  const sig = useMemo(
+    () => pins.map((p) => `${p.id}:${p.lat}:${p.lng}:${p.score}:${p.active ? 1 : 0}`).join('|'),
+    [pins]
+  )
+  /* Which venues are on the map, ignoring which one is highlighted.
+     Re-fitting the viewport every time the highlight moves would make the
+     map lurch under the cursor as you run down the desktop list. */
+  const geoSig = useMemo(() => pins.map((p) => `${p.id}:${p.lat}:${p.lng}`).join('|'), [pins])
+  const centerSig = center ? `${center[0]},${center[1]}` : ''
+
+  // Latest values for handlers that must not re-create the map.
+  const latest = useRef({ pins, onSelect })
+  latest.current = { pins, onSelect }
+
+  /* Boot is skipped while the store is still loading and there is nothing
+     to plot; this is what asks for it again once the first pin arrives. */
+  const hasPins = pins.length > 0
+
+  // ---- create the map once ----
   useEffect(() => {
     let cancelled = false
     let cleanup = () => {}
 
     async function boot() {
-      if (!host.current || pins.length === 0) return
+      if (!host.current || latest.current.pins.length === 0) return
       try {
         const L = (await import('leaflet')).default
         if (cancelled || !host.current) return
 
-        const focus: [number, number] = center ?? [pins[0].lat, pins[0].lng]
+        const first = latest.current.pins[0]
+        const focus: [number, number] = center ?? [first.lat, first.lng]
 
         const map = L.map(host.current, {
           center: focus,
@@ -110,37 +147,23 @@ export default function VenueMap({
         }, 4000)
 
         tiles.addTo(map)
-
-        for (const p of pins) {
-          const icon = L.divIcon({
-            html: pinSvg(pinColor(p.score), Boolean(p.active)),
-            className: '',
-            iconSize: [30, 40],
-            iconAnchor: [15, 40],
-            popupAnchor: [0, -36],
-          })
-          const marker = L.marker([p.lat, p.lng], { icon }).addTo(map)
-          marker.bindPopup(
-            `<strong style="color:${C.ink};font-size:13px">${p.name}</strong><br/>
-             <span style="color:${C.muted};font-size:11px">Honest Score ${
-               p.score > 0 ? p.score.toFixed(1) : '—'
-             }</span>`
-          )
-          if (onSelect) marker.on('click', () => onSelect(p.id))
-        }
-
-        if (pins.length > 1) {
-          map.fitBounds(
-            L.latLngBounds(pins.map((p) => [p.lat, p.lng] as [number, number])),
-            { padding: [34, 34] }
-          )
-        }
-
         setTimeout(() => map.invalidateSize(), 60)
+        setMapEpoch((e) => e + 1)
+
+        /* The container changes width whenever the window crosses the
+           desktop breakpoint or the rail reflows. Leaflet caches the size
+           it was created with, so without this the tiles sit in a stale
+           box and half the map is grey. */
+        const ro = new ResizeObserver(() => map.invalidateSize())
+        ro.observe(host.current)
 
         cleanup = () => {
           clearTimeout(timer)
+          ro.disconnect()
+          markers.current.clear()
+          lastFit.current = ''
           map.remove()
+          mapRef.current = null
         }
       } catch {
         if (!cancelled) setFailed(true)
@@ -152,14 +175,101 @@ export default function VenueMap({
       cancelled = true
       cleanup()
     }
-  }, [pins, center, zoom, interactive, onSelect])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interactive, zoom, centerSig, hasPins])
 
-  if (failed) return <DrawnMap pins={pins} height={height} onSelect={onSelect} />
+  // ---- keep markers in step with the filtered list ----
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    let cancelled = false
+
+    async function sync() {
+      const L = (await import('leaflet')).default
+      if (cancelled || !mapRef.current) return
+
+      const current = latest.current.pins
+      const wanted = new Set(current.map((p) => p.id))
+
+      // Drop anything that left the filter.
+      for (const [id, entry] of markers.current) {
+        if (!wanted.has(id)) {
+          entry.marker.remove()
+          markers.current.delete(id)
+        }
+      }
+
+      for (const p of current) {
+        const state = `${p.lat}:${p.lng}:${p.score}:${p.active ? 1 : 0}`
+        const existing = markers.current.get(p.id)
+
+        // Untouched pins keep their DOM node — swapping every icon on
+        // every highlight change made the whole pin layer flicker.
+        if (existing) {
+          if (existing.state !== state) {
+            existing.marker.setLatLng([p.lat, p.lng])
+            existing.marker.setIcon(
+              L.divIcon({
+                html: pinSvg(pinColor(p.score), Boolean(p.active)),
+                className: '',
+                iconSize: [30, 40],
+                iconAnchor: [15, 40],
+                popupAnchor: [0, -36],
+              })
+            )
+            existing.state = state
+          }
+          continue
+        }
+
+        const marker = L.marker([p.lat, p.lng], {
+          icon: L.divIcon({
+            html: pinSvg(pinColor(p.score), Boolean(p.active)),
+            className: '',
+            iconSize: [30, 40],
+            iconAnchor: [15, 40],
+            popupAnchor: [0, -36],
+          }),
+        }).addTo(mapRef.current!)
+        marker.bindPopup(
+          `<strong style="color:${C.ink};font-size:13px">${p.name}</strong><br/>
+           <span style="color:${C.muted};font-size:11px">Honest Score ${
+             p.score > 0 ? p.score.toFixed(1) : '—'
+           }</span>`
+        )
+        marker.on('click', () => latest.current.onSelect?.(p.id))
+        markers.current.set(p.id, { marker, state })
+      }
+
+      // Fit only when the set of venues actually changed.
+      if (current.length > 1 && !center && lastFit.current !== geoSig) {
+        mapRef.current!.fitBounds(
+          L.latLngBounds(current.map((p) => [p.lat, p.lng] as [number, number])),
+          { padding: [34, 34] }
+        )
+        lastFit.current = geoSig
+      }
+    }
+
+    sync()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, geoSig, centerSig, mapEpoch])
+
+  if (failed) return <DrawnMap pins={pins} height={height} heightLg={heightLg} onSelect={onSelect} />
 
   return (
     <div
-      className="map-paper cut overflow-hidden rounded-2xl"
-      style={{ height, background: '#efe4cd' }}
+      className="map-paper map-shell cut overflow-hidden rounded-2xl"
+      style={
+        {
+          background: '#efe4cd',
+          '--map-h': `${height}px`,
+          '--map-h-lg': `${heightLg ?? height}px`,
+        } as React.CSSProperties
+      }
     >
       <div ref={host} style={{ height: '100%', width: '100%' }} />
     </div>
@@ -173,10 +283,12 @@ export default function VenueMap({
 function DrawnMap({
   pins,
   height,
+  heightLg,
   onSelect,
 }: {
   pins: MapPin[]
   height: number
+  heightLg?: number
   onSelect?: (id: string) => void
 }) {
   const w = 340
@@ -194,7 +306,16 @@ function DrawnMap({
   const pad = 34
 
   return (
-    <div className="cut relative overflow-hidden rounded-2xl" style={{ height, background: '#efe4cd' }}>
+    <div
+      className="map-shell cut relative overflow-hidden rounded-2xl"
+      style={
+        {
+          background: '#efe4cd',
+          '--map-h': `${height}px`,
+          '--map-h-lg': `${heightLg ?? height}px`,
+        } as React.CSSProperties
+      }
+    >
       <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice" className="h-full w-full">
         <rect width={w} height={h} fill="#efe4cd" />
         <path d={`M0 ${h * 0.3}c60-22 110 12 168-6s112-18 172 4V0H0z`} fill="#e6d8ba" />

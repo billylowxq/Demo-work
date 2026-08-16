@@ -15,7 +15,7 @@ export default function BottomNav() {
   const path = usePathname()
 
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40">
+    <nav className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
       <div
         className="mx-auto max-w-[480px] border-t"
         style={{ background: C.paper, borderColor: C.line }}

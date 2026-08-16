@@ -1,6 +1,8 @@
 import { chromium } from 'playwright'
 
-const FILE = 'file:///root/honest-app/the-honest-app-demo.html'
+/* Resolved from this file rather than hard-coded, so the check runs from
+   any clone of the repo instead of only the machine it was written on. */
+const FILE = new URL('../the-honest-app-demo.html', import.meta.url).href
 const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' })
 const ctx = await browser.newContext({
   viewport: { width: 390, height: 844 },
@@ -81,6 +83,36 @@ const widths = await page.evaluate(() =>
 )
 check('swipe works in demo file', widths[1] > widths[0], `before dot1=${w0}px → after [${widths.join(', ')}]`)
 await page.screenshot({ path: '/tmp/demo-home.png', fullPage: false })
+
+/* ---- the same file, opened on a desktop ----
+   The demo is the artefact people are actually sent, so the desktop
+   layout has to survive the esbuild bundle too, not just the Next build. */
+const wide = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+await wide.addInitScript(() => {
+  if (!window.localStorage.getItem('honest-app:v1')) {
+    window.localStorage.setItem('honest-app:v1', JSON.stringify({ onboarded: true, category: 'fnb' }))
+  }
+})
+const big = await wide.newPage()
+big.on('pageerror', (e) => errors.push(String(e)))
+big.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+await big.goto(FILE, { waitUntil: 'load' })
+await big.waitForTimeout(1200)
+
+check('desktop: side rail visible', await big.evaluate(() => {
+  const r = document.querySelector('.rail')
+  return Boolean(r) && getComputedStyle(r).display !== 'none'
+}))
+check('desktop: bottom tab bar hidden', await big.evaluate(() => {
+  // The rail contains a <nav> too, so target the fixed bottom bar.
+  const n = document.querySelector('nav.fixed')
+  return Boolean(n) && getComputedStyle(n).display === 'none'
+}))
+check('desktop: shell fills the frame', await big.evaluate(() => {
+  const s = document.querySelector('.shell')
+  return s.getBoundingClientRect().width > 900
+}))
+await big.screenshot({ path: '/tmp/demo-desktop.png', fullPage: false })
 
 console.log('\n' + (errors.length ? 'CONSOLE ERRORS:\n' + errors.join('\n') : 'no console errors'))
 await browser.close()

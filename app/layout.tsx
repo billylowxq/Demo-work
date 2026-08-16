@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { StoreProvider } from '@/lib/store'
-import BottomNav from '@/components/BottomNav'
+import AppFrame from '@/components/AppFrame'
 import Gate from '@/components/Gate'
 
 export const metadata: Metadata = {
@@ -22,8 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <StoreProvider>
           <Gate>
-            <div className="shell pb-24">{children}</div>
-            <BottomNav />
+            <AppFrame>{children}</AppFrame>
           </Gate>
         </StoreProvider>
       </body>

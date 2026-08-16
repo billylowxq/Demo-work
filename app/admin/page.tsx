@@ -27,8 +27,8 @@ export default function Admin() {
     <main>
       <Crest title="Moderation" subtitle="Nothing is deleted — removed content is kept for audit." />
 
-      <div className="px-5 pt-4">
-        <div className="cut mb-3 flex gap-1 rounded-2xl p-1" style={{ background: C.card }}>
+      <div className="wrap pt-4 pb-10 lg:pt-8 lg:pb-16">
+        <div className="cut mb-3 flex gap-1 rounded-2xl p-1 lg:mb-5 lg:max-w-md" style={{ background: C.card }}>
           {([
             ['queue', `Queue ${held.length}`],
             ['live', 'Live'],
@@ -37,7 +37,7 @@ export default function Admin() {
             <button
               key={id}
               onClick={() => setTab(id)}
-              className="flex-1 rounded-xl py-2 text-[11px] font-extrabold transition-colors"
+              className="flex-1 cursor-pointer rounded-xl py-2 text-[11px] font-extrabold transition-colors lg:py-2.5 lg:text-[12px]"
               style={{
                 background: tab === id ? C.navy : 'transparent',
                 color: tab === id ? C.card : C.muted,
@@ -49,7 +49,7 @@ export default function Admin() {
         </div>
 
         {tab === 'queue' && (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 xl:grid xl:grid-cols-2 xl:items-start xl:gap-3 xl:space-y-0">
             {held.map((r) => (
               <Row
                 key={r.id}
@@ -69,7 +69,7 @@ export default function Admin() {
         )}
 
         {tab === 'live' && (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 xl:grid xl:grid-cols-2 xl:items-start xl:gap-3 xl:space-y-0">
             {live.map((r) => (
               <Row
                 key={r.id}
@@ -86,9 +86,9 @@ export default function Admin() {
         )}
 
         {tab === 'users' && (
-          <div className="space-y-2.5">
+          <div className="space-y-2.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0 xl:grid-cols-3">
             {flagged.map((u) => (
-              <div key={u.id} className="cut rounded-2xl p-3" style={{ background: C.card }}>
+              <div key={u.id} className="cut rounded-2xl p-3 lg:p-4" style={{ background: C.card }}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold" style={{ color: C.ink }}>{u.username}</p>
@@ -132,7 +132,7 @@ function Row({
 }) {
   const tone = review.auditScore >= 70 ? C.leaf : review.auditScore >= 45 ? C.gold : C.chili
   return (
-    <div className="cut relative overflow-hidden rounded-2xl p-3.5" style={{ background: C.card }}>
+    <div className="cut relative h-full overflow-hidden rounded-2xl p-3.5 lg:p-4" style={{ background: C.card }}>
       <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: tone }} />
       <div className="flex items-start justify-between gap-2 pl-2">
         <div className="min-w-0">
@@ -169,7 +169,7 @@ function Action({ label, color, onClick }: { label: string; color: string; onCli
   return (
     <button
       onClick={onClick}
-      className="shrink-0 rounded-xl px-3 py-1.5 text-[11px] font-extrabold transition-transform duration-150 active:scale-95"
+      className="shrink-0 cursor-pointer rounded-xl px-3 py-1.5 text-[11px] font-extrabold transition-transform duration-150 hover:brightness-110 active:scale-95"
       style={{ background: color, color: '#fffdf8' }}
     >
       {label}
@@ -180,7 +180,7 @@ function Action({ label, color, onClick }: { label: string; color: string; onCli
 function Empty({ children }: { children: React.ReactNode }) {
   return (
     <p
-      className="rounded-2xl border-2 border-dashed p-8 text-center text-xs font-medium"
+      className="rounded-2xl border-2 border-dashed p-8 text-center text-xs font-medium lg:col-span-full"
       style={{ borderColor: C.line, color: C.muted }}
     >
       {children}

@@ -77,7 +77,7 @@ export default function ReviewCard({ review }: { review: Review }) {
           <button
             onClick={() => canUp && castVote(review.id, 1)}
             disabled={!canUp}
-            className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-95 disabled:opacity-40"
+            className="tint flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             style={{
               background: vote === 1 ? C.leaf : C.paper2,
               color: vote === 1 ? C.card : C.muted,
@@ -89,7 +89,7 @@ export default function ReviewCard({ review }: { review: Review }) {
           <button
             onClick={() => canDown && castVote(review.id, -1)}
             disabled={!canDown}
-            className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-95 disabled:opacity-40"
+            className="tint flex cursor-pointer items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             style={{
               background: vote === -1 ? C.chili : C.paper2,
               color: vote === -1 ? C.card : C.muted,
@@ -103,14 +103,25 @@ export default function ReviewCard({ review }: { review: Review }) {
           </span>
         </div>
 
+        {/* The gesture hint is a lie on a desktop — there is nothing to
+            swipe with a mouse, and telling someone to swipe reads as a
+            phone app that was never adapted. */}
         {reason && (
           <p className="mt-2 pl-2 text-[10px]" style={{ color: C.muted }}>
-            {isMine ? 'You wrote this — you cannot vote on it.' : 'Swipe right to upvote. ' + reason}
+            {isMine ? (
+              'You wrote this — you cannot vote on it.'
+            ) : (
+              <>
+                <span className="lg:hidden">Swipe right to upvote. {reason}</span>
+                <span className="hidden lg:inline">{reason}</span>
+              </>
+            )}
           </p>
         )}
         {!reason && (
           <p className="mt-2 pl-2 text-[10px]" style={{ color: C.muted }}>
-            Swipe right to upvote, left to downvote.
+            <span className="lg:hidden">Swipe right to upvote, left to downvote.</span>
+            <span className="hidden lg:inline">Vote with the arrows above.</span>
           </p>
         )}
       </article>

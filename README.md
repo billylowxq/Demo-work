@@ -1,6 +1,7 @@
 # The Honest App
 
-Credibility-weighted food reviews for Kuala Lumpur. Mobile-web first.
+Credibility-weighted food reviews for Kuala Lumpur. Mobile-web first, with a
+real desktop layout above 1024px.
 
 A review's influence depends on who wrote it. Every submission passes an audit
 gate before publishing, and reviewer credibility is earned, visible, and losable.
@@ -74,6 +75,37 @@ The rules that matter are enforced in Postgres, not in React:
 
 A disabled button is a hint. The database constraint is the actual rule.
 
+## Layout and breakpoints
+
+One codebase, three compositions. Which one you get is decided entirely by CSS
+media queries — nothing measures the window in JavaScript, because that means
+the server renders one layout and the client corrects it a frame later, which
+is a visible flash and a hydration mismatch.
+
+| Width | Navigation | Composition |
+| --- | --- | --- |
+| `< 1024px` | Bottom tab bar | 480px phone column, centred |
+| `1024–1279px` | Left rail (`components/SideNav.tsx`) | One wide column |
+| `≥ 1280px` | Left rail | Two-pane: list + sticky map, venue rail, side-by-side composer |
+
+`components/AppFrame.tsx` holds both navigation models; `.app-frame`, `.shell`,
+`.rail` and `.wrap` in `app/globals.css` do the rest. The phone layout is the
+default and every desktop rule is additive, so a change at `lg:`/`xl:` cannot
+reach it.
+
+Why the two desktop steps: at 1024px the rail already costs 268px, so a
+second column would leave roughly 300px for content. Splitting into panes only
+from 1280px keeps every column readable instead of technically two columns.
+
+Checks:
+
+```bash
+node scripts/e2e-desktop.mjs        # rail, two-pane discover, phone unchanged
+node scripts/shots-responsive.mjs   # every screen at 1440/1280/1024/820/390 → /tmp/shots
+```
+
+Both expect `npx next start -p 3100` to be running.
+
 ## The audit gate
 
 `lib/audit.ts` is standalone and dependency-free. Test it directly:
@@ -103,6 +135,9 @@ app/
   leaderboard/page.tsx     Credibility rankings
   profile/page.tsx         Your tier, points, review history
   admin/page.tsx           Moderation queue, remove, ban
+components/
+  AppFrame.tsx             Side rail + phone tab bar, chosen by media query
+  SideNav.tsx              Desktop rail: navigation and standing
 lib/
   audit.ts                 The audit gate (pure, testable)
   scoring.ts               Tiers, weights, Bayesian venue scoring

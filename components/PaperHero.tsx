@@ -7,11 +7,10 @@
    rate — the parallax is what sells the layers as separate sheets of
    stock rather than one flat picture. All motion is transform-only. */
 
-export default function PaperHero({ height = 208 }: { height?: number }) {
+export default function PaperHero({ className = 'h-[208px]' }: { className?: string }) {
   return (
     <div
-      className="relative w-full overflow-hidden"
-      style={{ height }}
+      className={`relative w-full overflow-hidden ${className}`}
       aria-hidden
     >
       <svg viewBox="0 0 390 208" preserveAspectRatio="xMidYMax slice" className="h-full w-full">

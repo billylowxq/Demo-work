@@ -47,6 +47,112 @@ body {
 }
 
 /* ---------------------------------------------------------------
+   Desktop frame.
+
+   Below 1024px nothing here applies and the app is the phone column
+   it has always been. At 1024px and up the shell stops pretending to
+   be a phone: the bottom tab bar is replaced by a persistent left
+   rail, and each screen spreads into the width it was starving for.
+---------------------------------------------------------------- */
+
+.wrap {
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+@media (min-width: 1024px) {
+  html,
+  body {
+    /* Deck the frame sits on, so the paper reads as a sheet on a desk. */
+    background: #ddd0b3;
+  }
+
+  .app-frame {
+    display: flex;
+    align-items: flex-start;
+    max-width: 1500px;
+    margin: 0 auto;
+    min-height: 100dvh;
+    background: #f1e7d3;
+    box-shadow: 0 0 90px rgb(18 41 77 / 0.22);
+  }
+
+  .shell {
+    max-width: none;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    box-shadow: none;
+  }
+
+  .wrap {
+    padding-left: 44px;
+    padding-right: 44px;
+    max-width: 1300px;
+    margin-inline: auto;
+  }
+
+  /* The side rail is the one fixed element; everything else scrolls. */
+  .rail {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    width: 268px;
+    flex-shrink: 0;
+    overflow-y: auto;
+  }
+}
+
+/* Map height differs between the phone card and the desktop rail, and
+   Leaflet needs a real pixel height rather than a percentage. */
+.map-shell {
+  height: var(--map-h);
+}
+@media (min-width: 1024px) {
+  .map-shell {
+    height: var(--map-h-lg, var(--map-h));
+  }
+}
+
+/* ---------------------------------------------------------------
+   Pointer affordances. A phone has no hover, so none of this shipped
+   with the mobile build — on a desktop its absence reads as "this
+   page is dead" long before anyone clicks.
+---------------------------------------------------------------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .lift {
+    transition:
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .lift:hover {
+    transform: translate3d(0, -2px, 0);
+    box-shadow:
+      0 1px 0 rgb(255 255 255 / 0.9) inset,
+      0 3px 0 rgb(18 41 77 / 0.08),
+      0 16px 28px -10px rgb(18 41 77 / 0.32);
+  }
+  .tint {
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+  .tint:hover {
+    background-color: #efe4cd;
+  }
+}
+
+:where(a, button, select, input, textarea, summary):focus-visible {
+  outline: 2px solid #3d6fa8;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lift:hover {
+    transform: none;
+  }
+}
+
+/* ---------------------------------------------------------------
    Paper texture. A fibre speckle over flat fills does most of the
    work of selling "cut paper" without shipping a bitmap.
 ---------------------------------------------------------------- */

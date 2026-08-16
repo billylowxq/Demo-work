@@ -10,6 +10,7 @@ import SwipeDeck from '@/components/SwipeDeck'
 import VenueMap from '@/components/VenueMap'
 
 type Sort = 'score' | 'reviews' | 'name'
+type Stat = { label: string; value: string; sub: string; tone: string }
 
 export default function Discover() {
   const { places, reviews, users, me, ready } = useStore()
@@ -45,6 +46,46 @@ export default function Discover() {
     return { live, held, removed, passRate, covered, top, topUser }
   }, [reviews, scored, users])
 
+  const myTier = tierFor(me.credibility)
+
+  /* One source of truth for the numbers. The phone build pages through
+     them three at a time in a swipe deck because there is no room for
+     more; desktop simply shows the row. Same data, no second copy to
+     drift out of step. */
+  const deck: Stat[][] = [
+    [
+      { label: 'Venues', value: String(places.length), sub: `${stats.covered} reviewed`, tone: C.blue },
+      { label: 'Reviews', value: String(stats.live.length), sub: 'live now', tone: C.gold },
+      {
+        label: 'Top score',
+        value: stats.top ? stats.top.score.honestScore.toFixed(1) : '—',
+        sub: stats.top?.place.name.split(' ')[0] ?? '',
+        tone: C.leaf,
+      },
+    ],
+    [
+      { label: 'Audit pass', value: `${stats.passRate}%`, sub: 'auto-published', tone: C.leaf },
+      { label: 'In queue', value: String(stats.held.length), sub: 'held for review', tone: C.gold },
+      { label: 'Removed', value: String(stats.removed.length), sub: 'by moderators', tone: C.chili },
+    ],
+    [
+      {
+        label: 'Your tier',
+        value: myTier.label.split(' ')[0],
+        sub: `${myTier.weight}× weight`,
+        tone: myTier.accent,
+      },
+      { label: 'Your pts', value: String(me.credibility), sub: `${me.verifiedReviews} reviews`, tone: C.blue },
+      {
+        label: 'Leader',
+        value: stats.topUser ? String(stats.topUser.credibility) : '—',
+        sub: stats.topUser?.username.slice(0, 9) ?? '',
+        tone: C.gold,
+      },
+    ],
+  ]
+  const wideRow: Stat[] = [deck[0][0], deck[0][1], deck[0][2], deck[1][0], deck[1][1], deck[2][0]]
+
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
     const out = scored.filter(({ place }) => {
@@ -63,6 +104,8 @@ export default function Discover() {
     })
   }, [scored, q, area, sort])
 
+  const selected = filtered.find((f) => f.place.id === picked) ?? filtered[0]
+
   const hour = new Date().getHours()
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 
@@ -70,16 +113,20 @@ export default function Discover() {
     <main>
       {/* ---- masthead ---- */}
       <header
-        className="paper-grain relative px-5 pt-7 pb-5"
+        className="paper-grain relative pt-7 pb-5 lg:pt-11 lg:pb-8"
         style={{ background: `linear-gradient(160deg, ${C.ink} 0%, ${C.navy} 100%)` }}
       >
-        <div className="relative flex items-start justify-between gap-3">
+        <div className="wrap relative flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-[#fdf9f0]">
+            <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-[#fdf9f0] lg:text-[38px]">
               {greeting}, {me.username.split('_')[0]}
             </h1>
+            <p className="mt-2 hidden max-w-[560px] text-[14px] leading-relaxed text-[#c3d0e2] lg:block">
+              Every venue below is scored by who is talking, not just how many. A trusted
+              reviewer moves the number further than a new account does.
+            </p>
             <span
-              className="mt-2 inline-block rounded-full px-3 py-1 text-[12px] font-semibold text-[#fdf9f0]"
+              className="mt-2 inline-block rounded-full px-3 py-1 text-[12px] font-semibold text-[#fdf9f0] lg:mt-3"
               style={{ background: 'rgba(255,255,255,0.14)' }}
             >
               {places.length} venues · {stats.live.length} verified reviews
@@ -87,7 +134,7 @@ export default function Discover() {
           </div>
           <Link
             href="/profile"
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-extrabold"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-extrabold lg:hidden"
             style={{
               background: C.card,
               color: C.navy,
@@ -99,92 +146,79 @@ export default function Discover() {
         </div>
       </header>
 
-      {/* ---- paper-cut hero ---- */}
-      <PaperHero />
+      {/* ---- paper-cut hero ----
+           Shorter on desktop: at 480px wide it is the view, at 1200px it
+           would be a billboard sitting between the user and the venues. */}
+      <PaperHero className="h-[208px] lg:h-[170px]" />
 
-      {/* ---- swipeable stat deck ---- */}
-      <section className="-mt-3 px-4">
-        <SwipeDeck>
-          {[
-            <StatRow
-              key="a"
-              cards={[
-                { label: 'Venues', value: String(places.length), sub: `${stats.covered} reviewed`, tone: C.blue },
-                { label: 'Reviews', value: String(stats.live.length), sub: 'live now', tone: C.gold },
-                { label: 'Top score', value: stats.top ? stats.top.score.honestScore.toFixed(1) : '—', sub: stats.top?.place.name.split(' ')[0] ?? '', tone: C.leaf },
-              ]}
-            />,
-            <StatRow
-              key="b"
-              cards={[
-                { label: 'Audit pass', value: `${stats.passRate}%`, sub: 'auto-published', tone: C.leaf },
-                { label: 'In queue', value: String(stats.held.length), sub: 'held for review', tone: C.gold },
-                { label: 'Removed', value: String(stats.removed.length), sub: 'by moderators', tone: C.chili },
-              ]}
-            />,
-            <StatRow
-              key="c"
-              cards={[
-                { label: 'Your tier', value: tierFor(me.credibility).label.split(' ')[0], sub: `${tierFor(me.credibility).weight}× weight`, tone: tierFor(me.credibility).accent },
-                { label: 'Your pts', value: String(me.credibility), sub: `${me.verifiedReviews} reviews`, tone: C.blue },
-                { label: 'Leader', value: stats.topUser ? String(stats.topUser.credibility) : '—', sub: stats.topUser?.username.slice(0, 9) ?? '', tone: C.gold },
-              ]}
-            />,
-          ]}
-        </SwipeDeck>
+      {/* ---- stats ---- */}
+      <section className="-mt-3 px-4 lg:hidden">
+        <SwipeDeck>{deck.map((cards, i) => <StatRow key={i} cards={cards} />)}</SwipeDeck>
+      </section>
+
+      <section className="wrap -mt-5 hidden lg:block">
+        <div className="grid grid-cols-3 gap-3 min-[1400px]:grid-cols-6">
+          {wideRow.map((c) => (
+            <StatCard key={c.label} card={c} />
+          ))}
+        </div>
       </section>
 
       {/* ---- controls ---- */}
-      <section className="px-5 pt-5">
-        <div className="relative">
-          <svg
-            className="absolute left-3.5 top-1/2 -translate-y-1/2"
-            width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.muted} strokeWidth="2.2"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
-          </svg>
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search venue, cuisine, area…"
-            className="cut w-full rounded-2xl py-3 pl-10 pr-3 text-sm outline-none"
-            style={{ background: C.card, color: C.ink }}
-          />
-        </div>
-
-        <div className="mt-3 flex items-center gap-2">
-          <div className="cut flex rounded-xl p-0.5" style={{ background: C.card }}>
-            {(['list', 'map'] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => setView(v)}
-                className="rounded-lg px-3 py-1.5 text-[11px] font-bold capitalize transition-colors"
-                style={{
-                  background: view === v ? C.navy : 'transparent',
-                  color: view === v ? C.card : C.muted,
-                }}
-              >
-                {v}
-              </button>
-            ))}
+      <section className="wrap pt-5 lg:pt-7">
+        <div className="lg:flex lg:items-center lg:gap-3">
+          <div className="relative lg:max-w-[420px] lg:flex-1">
+            <svg
+              className="absolute left-3.5 top-1/2 -translate-y-1/2"
+              width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.muted} strokeWidth="2.2"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" strokeLinecap="round" />
+            </svg>
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Search venue, cuisine, area…"
+              className="cut w-full rounded-2xl py-3 pl-10 pr-3 text-sm outline-none"
+              style={{ background: C.card, color: C.ink }}
+            />
           </div>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-            className="cut rounded-xl px-2.5 py-2 text-[11px] font-semibold outline-none"
-            style={{ background: C.card, color: C.ink }}
-          >
-            <option value="score">Honest Score</option>
-            <option value="reviews">Most reviewed</option>
-            <option value="name">A–Z</option>
-          </select>
-          <span className="ml-auto text-[11px] font-medium" style={{ color: C.muted }}>
-            {filtered.length} shown
-          </span>
+
+          <div className="mt-3 flex items-center gap-2 lg:mt-0">
+            {/* The list/map switch is a phone control — desktop shows both
+                at once, so there is nothing to switch between. */}
+            <div className="cut flex rounded-xl p-0.5 xl:hidden" style={{ background: C.card }}>
+              {(['list', 'map'] as const).map((v) => (
+                <button
+                  key={v}
+                  onClick={() => setView(v)}
+                  className="rounded-lg px-3 py-1.5 text-[11px] font-bold capitalize transition-colors"
+                  style={{
+                    background: view === v ? C.navy : 'transparent',
+                    color: view === v ? C.card : C.muted,
+                  }}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              className="cut cursor-pointer rounded-xl px-2.5 py-2 text-[11px] font-semibold outline-none lg:px-3 lg:py-2.5 lg:text-[12px]"
+              style={{ background: C.card, color: C.ink }}
+            >
+              <option value="score">Honest Score</option>
+              <option value="reviews">Most reviewed</option>
+              <option value="name">A–Z</option>
+            </select>
+            <span className="ml-auto text-[11px] font-medium lg:text-[12px]" style={{ color: C.muted }}>
+              {filtered.length} shown
+            </span>
+          </div>
         </div>
 
-        <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1">
+        <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-1 lg:mt-4 lg:flex-wrap lg:gap-2 lg:overflow-visible">
           <Chip active={area === null} onClick={() => setArea(null)}>All areas</Chip>
           {areas.map((a) => (
             <Chip key={a} active={area === a} onClick={() => setArea(area === a ? null : a)}>
@@ -195,9 +229,10 @@ export default function Discover() {
       </section>
 
       {/* ---- section rule ---- */}
-      <div className="mt-5 flex items-center gap-3 px-5">
-        <h2 className="shrink-0 text-lg font-extrabold" style={{ color: C.ink }}>
-          {view === 'map' ? 'On the map' : 'Where to eat'}
+      <div className="wrap mt-5 flex items-center gap-3 lg:mt-8">
+        <h2 className="shrink-0 text-lg font-extrabold lg:text-2xl" style={{ color: C.ink }}>
+          <span className="xl:hidden">{view === 'map' ? 'On the map' : 'Where to eat'}</span>
+          <span className="hidden xl:inline">Where to eat</span>
         </h2>
         <span className="h-px flex-1" style={{ background: C.line }} />
         <svg width="26" height="10" viewBox="0 0 26 10" fill="none">
@@ -205,62 +240,12 @@ export default function Discover() {
         </svg>
       </div>
 
-      {view === 'map' ? (
-        <div className="px-5 pt-3">
-          <VenueMap
-            height={400}
-            onSelect={setPicked}
-            pins={filtered.map((f) => ({
-              id: f.place.id,
-              name: f.place.name,
-              lat: f.place.lat,
-              lng: f.place.lng,
-              score: f.score.honestScore,
-              active: picked === f.place.id,
-            }))}
-          />
-
-          {(() => {
-            const sel = filtered.find((f) => f.place.id === picked) ?? filtered[0]
-            if (!sel) return null
-            return (
-              <Link
-                key={sel.place.id}
-                href={`/place/${sel.place.id}`}
-                className="rise cut relative mt-3 flex items-center gap-3 overflow-hidden rounded-2xl p-3"
-                style={{ background: C.card }}
-              >
-                <span
-                  className="absolute inset-y-0 left-0 w-1.5"
-                  style={{ background: scoreColor(sel.score.honestScore) }}
-                />
-                <div className="pl-1.5">
-                  <ScoreBlock score={sel.score.honestScore} confident={sel.score.confident} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-bold leading-tight" style={{ color: C.ink }}>
-                    {sel.place.name}
-                  </p>
-                  <p className="mt-0.5 truncate text-[12px]" style={{ color: C.muted }}>
-                    {sel.place.cuisine} · {sel.place.area}
-                  </p>
-                  <p className="mt-1 text-[10px]" style={{ color: C.muted }}>
-                    {sel.place.lat.toFixed(4)}, {sel.place.lng.toFixed(4)}
-                  </p>
-                </div>
-                <span className="shrink-0 text-[11px] font-bold" style={{ color: C.navy }}>
-                  Open →
-                </span>
-              </Link>
-            )
-          })()}
-
-          <p className="mt-2 text-center text-[10px]" style={{ color: C.muted }}>
-            {picked ? 'Tap the card to open the venue' : 'Tap a pin to pick a venue'}
-          </p>
-        </div>
-      ) : (
-        <ul className="space-y-2.5 px-5 pt-3">
+      {/* ---- results ----
+           Phone: one or the other, chosen by the toggle above.
+           Desktop: the list and a sticky map together, the layout every
+           other review site converged on because it works. */}
+      <div className="wrap pt-3 pb-10 lg:pt-4 lg:pb-14 xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:items-start xl:gap-7">
+        <ul className={`space-y-2.5 ${view === 'map' ? 'hidden xl:block' : ''}`}>
           {!ready &&
             Array.from({ length: 5 }).map((_, i) => (
               <li key={`s${i}`}>
@@ -273,8 +258,13 @@ export default function Discover() {
               <li key={place.id} className="rise" style={{ animationDelay: `${Math.min(i, 9) * 35}ms` }}>
                 <Link
                   href={`/place/${place.id}`}
-                  className="cut relative flex items-center gap-3 overflow-hidden rounded-2xl p-3"
-                  style={{ background: C.card }}
+                  onMouseEnter={() => setPicked(place.id)}
+                  className="lift cut relative flex items-center gap-3 overflow-hidden rounded-2xl p-3 lg:gap-4 lg:p-4"
+                  style={{
+                    background: C.card,
+                    outline: picked === place.id ? `2px solid ${C.blueSoft}` : '2px solid transparent',
+                    outlineOffset: 1,
+                  }}
                 >
                   <span
                     className="absolute inset-y-0 left-0 w-1.5"
@@ -284,11 +274,14 @@ export default function Discover() {
                     <ScoreBlock score={score.honestScore} confident={score.confident} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-bold leading-tight" style={{ color: C.ink }}>
+                    <p className="truncate font-bold leading-tight lg:text-[17px]" style={{ color: C.ink }}>
                       {place.name}
                     </p>
-                    <p className="mt-0.5 truncate text-[12px]" style={{ color: C.muted }}>
+                    <p className="mt-0.5 truncate text-[12px] lg:text-[13px]" style={{ color: C.muted }}>
                       {place.cuisine} · {place.area}
+                    </p>
+                    <p className="mt-0.5 hidden truncate text-[11px] lg:block" style={{ color: '#9b8f7d' }}>
+                      {place.address}
                     </p>
                     <div className="mt-1.5 flex items-center gap-2">
                       <Stars value={score.rawAverage} size={11} />
@@ -316,39 +309,101 @@ export default function Discover() {
             </li>
           )}
         </ul>
-      )}
+
+        <aside
+          className={`${view === 'list' ? 'mt-6 hidden xl:mt-0 xl:block' : 'mt-6 xl:mt-0'} xl:sticky xl:top-6 xl:self-start`}
+        >
+          <VenueMap
+            height={400}
+            heightLg={560}
+            onSelect={setPicked}
+            pins={filtered.map((f) => ({
+              id: f.place.id,
+              name: f.place.name,
+              lat: f.place.lat,
+              lng: f.place.lng,
+              score: f.score.honestScore,
+              active: picked === f.place.id,
+            }))}
+          />
+
+          {selected && (
+            <Link
+              key={selected.place.id}
+              href={`/place/${selected.place.id}`}
+              className="rise lift cut relative mt-3 flex items-center gap-3 overflow-hidden rounded-2xl p-3"
+              style={{ background: C.card }}
+            >
+              <span
+                className="absolute inset-y-0 left-0 w-1.5"
+                style={{ background: scoreColor(selected.score.honestScore) }}
+              />
+              <div className="pl-1.5">
+                <ScoreBlock score={selected.score.honestScore} confident={selected.score.confident} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-bold leading-tight" style={{ color: C.ink }}>
+                  {selected.place.name}
+                </p>
+                <p className="mt-0.5 truncate text-[12px]" style={{ color: C.muted }}>
+                  {selected.place.cuisine} · {selected.place.area}
+                </p>
+                <p className="mt-1 text-[10px]" style={{ color: C.muted }}>
+                  {selected.place.lat.toFixed(4)}, {selected.place.lng.toFixed(4)}
+                </p>
+              </div>
+              <span className="shrink-0 text-[11px] font-bold" style={{ color: C.navy }}>
+                Open →
+              </span>
+            </Link>
+          )}
+
+          <p className="mt-2 text-center text-[10px]" style={{ color: C.muted }}>
+            <span className="xl:hidden">
+              {picked ? 'Tap the card to open the venue' : 'Tap a pin to pick a venue'}
+            </span>
+            <span className="hidden xl:inline">
+              Hover a venue to highlight it here · click a pin to pin it
+            </span>
+          </p>
+        </aside>
+      </div>
     </main>
   )
 }
 
-function StatRow({
-  cards,
-}: {
-  cards: { label: string; value: string; sub: string; tone: string }[]
-}) {
+function StatRow({ cards }: { cards: Stat[] }) {
   return (
     <div className="grid grid-cols-3 gap-2.5">
       {cards.map((c) => (
-        <div
-          key={c.label}
-          className="cut relative overflow-hidden rounded-2xl px-2.5 py-3"
-          style={{ background: C.card }}
-        >
-          <p className="text-[10px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>
-            {c.label}
-          </p>
-          <p className="mt-1 truncate text-[26px] font-extrabold leading-none" style={{ color: c.tone }}>
-            {c.value}
-          </p>
-          <p className="mt-1 truncate text-[10px]" style={{ color: C.muted }}>
-            {c.sub}
-          </p>
-          {/* cut-paper hill in the corner */}
-          <svg viewBox="0 0 60 20" className="pointer-events-none absolute -bottom-px right-0 h-4 w-14">
-            <path d="M0 20c10-12 20 2 30-6s20 4 30-2v8z" fill={c.tone} opacity="0.22" />
-          </svg>
-        </div>
+        <StatCard key={c.label} card={c} />
       ))}
+    </div>
+  )
+}
+
+function StatCard({ card }: { card: Stat }) {
+  return (
+    <div
+      className="cut relative overflow-hidden rounded-2xl px-2.5 py-3 lg:px-3.5 lg:py-4"
+      style={{ background: C.card }}
+    >
+      <p className="text-[10px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>
+        {card.label}
+      </p>
+      <p
+        className="mt-1 truncate text-[26px] font-extrabold leading-none lg:text-[30px]"
+        style={{ color: card.tone }}
+      >
+        {card.value}
+      </p>
+      <p className="mt-1 truncate text-[10px] lg:text-[11px]" style={{ color: C.muted }}>
+        {card.sub}
+      </p>
+      {/* cut-paper hill in the corner */}
+      <svg viewBox="0 0 60 20" className="pointer-events-none absolute -bottom-px right-0 h-4 w-14">
+        <path d="M0 20c10-12 20 2 30-6s20 4 30-2v8z" fill={card.tone} opacity="0.22" />
+      </svg>
     </div>
   )
 }
@@ -365,7 +420,7 @@ function Chip({
   return (
     <button
       onClick={onClick}
-      className="shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-bold transition-transform duration-150 active:scale-95"
+      className="shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-[11px] font-bold transition-transform duration-150 active:scale-95 lg:px-4 lg:py-2 lg:text-[12px]"
       style={{
         background: active ? C.navy : C.card,
         color: active ? C.card : C.muted,

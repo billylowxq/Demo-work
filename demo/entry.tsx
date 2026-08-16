@@ -3,7 +3,7 @@
 import { createRoot } from 'react-dom/client'
 import { StrictMode } from 'react'
 import { StoreProvider } from '@/lib/store'
-import BottomNav from '@/components/BottomNav'
+import AppFrame from '@/components/AppFrame'
 import Gate from '@/components/Gate'
 import { usePathname } from './shims/next-navigation'
 
@@ -55,10 +55,9 @@ function App() {
   return (
     <StoreProvider>
       <Gate>
-        <div className="shell pb-24">
+        <AppFrame>
           <Router />
-        </div>
-        <BottomNav />
+        </AppFrame>
       </Gate>
     </StoreProvider>
   )

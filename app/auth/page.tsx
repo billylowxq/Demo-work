@@ -32,13 +32,14 @@ export default function Auth() {
 
   const field = 'cut w-full rounded-2xl p-3.5 text-sm outline-none'
   const fieldStyle = { background: C.card, color: C.ink }
-  const primary = 'cut-lift mt-3 w-full rounded-2xl py-3.5 text-sm font-extrabold disabled:opacity-40'
+  const primary =
+    'lift cut-lift mt-3 w-full cursor-pointer rounded-2xl py-3.5 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-40'
 
   if (mode === 'local') {
     return (
       <main>
         <Crest title="Accounts" subtitle="Prototype mode — no database connected" />
-        <div className="px-5 pt-4">
+        <div className="px-5 pt-4 lg:mx-auto lg:w-full lg:max-w-xl lg:pt-10 lg:pb-16">
           <div className="cut rounded-2xl p-4" style={{ background: C.card }}>
             <p className="text-sm font-extrabold" style={{ color: C.ink }}>
               Running in prototype mode
@@ -70,14 +71,14 @@ export default function Auth() {
     return (
       <main>
         <Crest title="Account" />
-        <div className="px-5 pt-4">
+        <div className="px-5 pt-4 lg:mx-auto lg:w-full lg:max-w-xl lg:pt-10 lg:pb-16">
           <div className="cut rounded-2xl p-4" style={{ background: C.card }}>
             <p className="text-sm" style={{ color: C.ink }}>
               Signed in as <span className="font-extrabold" style={{ color: C.navy }}>{me.username}</span>
             </p>
             <button
               onClick={() => signOut()}
-              className="mt-3 w-full rounded-xl py-2.5 text-sm font-bold"
+              className="tint mt-3 w-full cursor-pointer rounded-xl py-2.5 text-sm font-bold"
               style={{ background: C.paper2, color: C.muted }}
             >
               Sign out
@@ -92,7 +93,7 @@ export default function Auth() {
     return (
       <main>
         <Crest title="Pick a username" subtitle="This is what reviewers will see." />
-        <div className="px-5 pt-4">
+        <div className="px-5 pt-4 lg:mx-auto lg:w-full lg:max-w-xl lg:pt-10 lg:pb-16">
           <input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
@@ -134,7 +135,7 @@ export default function Auth() {
   return (
     <main>
       <Crest title="Sign in" subtitle="Reading is open to everyone. Writing needs an account." />
-      <div className="px-5 pt-4">
+      <div className="px-5 pt-4 lg:mx-auto lg:w-full lg:max-w-xl lg:pt-10 lg:pb-16">
         <input
           type="email"
           inputMode="email"

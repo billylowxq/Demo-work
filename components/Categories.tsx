@@ -86,9 +86,10 @@ export default function Categories({
   return (
     <div className="min-h-[100dvh]" style={{ background: C.paper }}>
       <header
-        className="paper-grain relative px-5 pt-8 pb-9"
+        className="paper-grain relative pt-8 pb-9 lg:pt-16 lg:pb-14"
         style={{ background: `linear-gradient(160deg, ${C.ink} 0%, ${C.navy} 100%)` }}
       >
+        <div className="wrap">
         {onBack && (
           <button
             onClick={onBack}
@@ -100,28 +101,31 @@ export default function Categories({
             Back
           </button>
         )}
-        <h1 className="word-in relative text-[26px] font-black leading-tight text-[#fdf9f0]">
+        <h1 className="word-in relative text-[26px] font-black leading-tight text-[#fdf9f0] lg:max-w-[16ch] lg:text-[46px]">
           What are you looking for?
         </h1>
         <p
-          className="word-in relative mt-2 text-[13px] leading-relaxed text-[#c3d0e2]"
+          className="word-in relative mt-2 max-w-[60ch] text-[13px] leading-relaxed text-[#c3d0e2] lg:mt-4 lg:text-[16px]"
           style={{ animationDelay: '110ms' }}
         >
           We are starting with food in Kuala Lumpur and getting it right before opening the rest.
         </p>
-        <svg viewBox="0 0 390 16" preserveAspectRatio="none" className="absolute inset-x-0 bottom-[-1px] h-4 w-full">
+        </div>
+        <svg viewBox="0 0 390 16" preserveAspectRatio="none" className="absolute inset-x-0 bottom-[-1px] h-4 w-full lg:h-6">
           <path d="M0 10c40-9 74 6 116 1s70-11 108-5 88 12 130 6 36-4 36-4v10H0z" fill={C.paper} />
         </svg>
       </header>
 
-      <div className="space-y-3.5 px-5 pt-5">
+      <div className="wrap space-y-3.5 pt-5 lg:grid lg:grid-cols-3 lg:gap-5 lg:space-y-0 lg:pt-12">
         {CATEGORIES.map((cat, i) => {
           const live = cat.available
           return (
             <button
               key={cat.id}
               onClick={() => (live ? onPick(cat.id) : setNudged(nudged === cat.id ? null : cat.id))}
-              className="rise cut relative w-full overflow-hidden rounded-3xl p-4 text-left transition-transform duration-150 active:scale-[0.98]"
+              className={`rise cut relative w-full overflow-hidden rounded-3xl p-4 text-left transition-transform duration-150 active:scale-[0.98] lg:h-full lg:p-6 ${
+                live ? 'lift' : ''
+              }`}
               style={{
                 background: live ? C.card : '#eee4d0',
                 animationDelay: `${i * 110}ms`,
@@ -130,9 +134,9 @@ export default function Categories({
             >
               <span className="absolute inset-y-0 left-0 w-2" style={{ background: cat.tone, opacity: live ? 1 : 0.4 }} />
 
-              <div className="flex items-center gap-3.5 pl-2">
+              <div className="flex items-center gap-3.5 pl-2 lg:flex-col lg:items-start lg:gap-5 lg:pl-3 lg:pt-2">
                 <span
-                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl p-2.5"
+                  className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl p-2.5 lg:h-20 lg:w-20 lg:p-3.5"
                   style={{ background: cat.tone, opacity: live ? 1 : 0.35 }}
                 >
                   {cat.art}
@@ -141,7 +145,7 @@ export default function Categories({
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
                     <span
-                      className="text-[17px] font-black"
+                      className="text-[17px] font-black lg:text-[21px]"
                       style={{ color: live ? C.ink : '#9b8f7d' }}
                     >
                       {cat.label}
@@ -156,13 +160,13 @@ export default function Categories({
                     )}
                   </span>
                   <span
-                    className="mt-1 block text-[12px] leading-snug"
+                    className="mt-1 block text-[12px] leading-snug lg:mt-2 lg:text-[14px]"
                     style={{ color: live ? C.muted : '#a2957f' }}
                   >
                     {cat.blurb}
                   </span>
                   {cat.count && (
-                    <span className="mt-1.5 block text-[11px] font-bold" style={{ color: cat.tone }}>
+                    <span className="mt-1.5 block text-[11px] font-bold lg:mt-3 lg:text-[13px]" style={{ color: cat.tone }}>
                       {cat.count} →
                     </span>
                   )}
@@ -183,7 +187,7 @@ export default function Categories({
         })}
       </div>
 
-      <p className="px-8 pt-6 pb-10 text-center text-[11px] leading-relaxed" style={{ color: C.muted }}>
+      <p className="px-8 pt-6 pb-10 text-center text-[11px] leading-relaxed lg:pt-10 lg:pb-16 lg:text-[12px]" style={{ color: C.muted }}>
         You can change this later from your profile.
       </p>
     </div>
