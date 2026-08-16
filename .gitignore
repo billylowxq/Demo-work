@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# single-file demo build output
+the-honest-app-demo.html
+.demo-tmp/
