@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useMemo } from 'react'
 import { useStore } from '@/lib/store'
 import { POINTS, RESTRICT_BELOW, TIERS, tierFor } from '@/lib/scoring'
-import { Header, Stars, TierBadge } from '@/components/ui'
+import { C, Crest, Stars, TierBadge } from '@/components/ui'
 
 export default function Profile() {
   const { me, users, reviews, places, switchUser, reset, mode, isGuest, signOut } = useStore()
@@ -23,55 +23,64 @@ export default function Profile() {
 
   return (
     <main>
-      <Header title="Your profile" />
+      <Crest
+        title="Your profile"
+        subtitle={me.username}
+        right={
+          <span
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-base font-extrabold"
+            style={{ background: C.card, color: C.navy, border: `2px solid ${C.goldSoft}` }}
+          >
+            {me.username.slice(0, 2).toUpperCase()}
+          </span>
+        }
+      />
 
-      <div className="px-5">
-        <div className="rounded-2xl border border-[#332c25] bg-[#1a1714] p-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-12 w-12 items-center justify-center rounded-full text-lg font-bold"
-              style={{ background: `${tier.accent}22`, color: tier.accent }}
-            >
-              {me.username.slice(0, 2).toUpperCase()}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-semibold">{me.username}</p>
-              <div className="mt-1"><TierBadge user={me} size="md" /></div>
-            </div>
+      <div className="px-5 pt-4">
+        <div className="cut relative overflow-hidden rounded-2xl p-4" style={{ background: C.card }}>
+          <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: tier.accent }} />
+          <div className="flex items-center justify-between gap-3 pl-2">
+            <TierBadge user={me} size="md" />
             <div className="text-right">
-              <p className="text-xl font-bold" style={{ color: tier.accent }}>
+              <p className="text-2xl font-extrabold leading-none" style={{ color: tier.accent }}>
                 {me.credibility.toLocaleString()}
               </p>
-              <p className="text-[9px] uppercase tracking-wide text-[#6f6459]">credibility</p>
+              <p className="mt-0.5 text-[9px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>
+                credibility
+              </p>
             </div>
           </div>
 
           {next && (
-            <div className="mt-4">
-              <div className="flex justify-between text-[10px] text-[#6f6459]">
+            <div className="mt-4 pl-2">
+              <div className="flex justify-between text-[10px] font-semibold" style={{ color: C.muted }}>
                 <span>{tier.label}</span>
                 <span>{next.min - me.credibility} pts to {next.label}</span>
               </div>
-              <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#2b2520]">
+              <div className="mt-1.5 h-2 overflow-hidden rounded-full" style={{ background: C.paper2 }}>
                 <div
-                  className="h-full rounded-full transition-all"
-                  style={{ width: `${progress * 100}%`, background: tier.accent }}
+                  className="h-full origin-left rounded-full"
+                  style={{
+                    background: tier.accent,
+                    transform: `scale3d(${progress}, 1, 1)`,
+                    transition: 'transform 500ms cubic-bezier(0.22,1,0.36,1)',
+                  }}
                 />
               </div>
             </div>
           )}
 
-          <div className="mt-4 grid grid-cols-3 gap-2">
-            <Cell label="Verified" value={me.verifiedReviews} />
-            <Cell label="Upvotes" value={me.upvotesReceived} accent="#34d399" />
-            <Cell label="Downvotes" value={me.downvotesReceived} accent="#ef4444" />
+          <div className="mt-4 grid grid-cols-3 gap-2 pl-2">
+            <Cell label="Verified" value={me.verifiedReviews} tone={C.navy} />
+            <Cell label="Upvotes" value={me.upvotesReceived} tone={C.leaf} />
+            <Cell label="Downvotes" value={me.downvotesReceived} tone={C.chili} />
           </div>
         </div>
 
         {me.status !== 'active' && (
-          <div className="mt-3 rounded-2xl border border-[#ef444455] bg-[#ef44440d] p-3.5">
-            <p className="text-sm font-bold text-[#ef4444]">Account {me.status}</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-[#a6998a]">
+          <div className="cut mt-3 rounded-2xl p-3.5" style={{ background: '#fbe9e6' }}>
+            <p className="text-sm font-extrabold" style={{ color: C.chili }}>Account {me.status}</p>
+            <p className="mt-1 text-[11px] leading-relaxed" style={{ color: '#8a4238' }}>
               You dropped below {RESTRICT_BELOW} credibility. You cannot post new reviews and you are
               off the leaderboard. Existing reviews stay up at reduced weight. This is recoverable —
               an admin can restore the account on appeal.
@@ -79,11 +88,11 @@ export default function Profile() {
           </div>
         )}
 
-        <div className="mt-3 rounded-2xl border border-[#332c25] bg-[#16130f] p-3.5">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6f6459]">
+        <div className="cut mt-3 rounded-2xl p-3.5" style={{ background: C.card }}>
+          <p className="text-[11px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>
             How points move
           </p>
-          <ul className="mt-2 space-y-1 text-[11px]">
+          <ul className="mt-2 space-y-1.5 text-[11px]">
             <Rule label="Review passes audit" value={`+${POINTS.reviewLive}`} good />
             <Rule label="First review on a venue" value={`+${POINTS.firstReviewBonus}`} good />
             <Rule label="Upvote received" value={`+${POINTS.upvoteReceived}`} good />
@@ -92,27 +101,43 @@ export default function Profile() {
           </ul>
         </div>
 
-        <h2 className="mt-6 mb-2 text-sm font-bold">Your reviews ({mine.length})</h2>
-        <div className="space-y-2">
-          {mine.map((r) => (
+        <div className="mt-6 flex items-center gap-3">
+          <h2 className="shrink-0 text-lg font-extrabold" style={{ color: C.ink }}>
+            Your reviews
+          </h2>
+          <span className="h-px flex-1" style={{ background: C.line }} />
+          <span className="text-xs font-bold" style={{ color: C.muted }}>{mine.length}</span>
+        </div>
+
+        <div className="mt-3 space-y-2.5">
+          {mine.map((r, i) => (
             <Link
               key={r.id}
               href={`/place/${r.placeId}`}
-              className="block rounded-2xl border border-[#332c25] bg-[#1a1714] p-3"
+              className="rise cut relative block overflow-hidden rounded-2xl p-3"
+              style={{ background: C.card, animationDelay: `${Math.min(i, 8) * 35}ms` }}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-semibold">{placeName(r.placeId)}</span>
+              <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: statusColor(r.status) }} />
+              <div className="flex items-center justify-between gap-2 pl-2">
+                <span className="truncate text-sm font-bold" style={{ color: C.ink }}>
+                  {placeName(r.placeId)}
+                </span>
                 <StatusPill status={r.status} />
               </div>
-              <div className="mt-1 flex items-center gap-2">
+              <div className="mt-1 flex items-center gap-2 pl-2">
                 <Stars value={r.rating} size={11} />
-                <span className="text-[10px] text-[#6f6459]">▲{r.upvotes} ▼{r.downvotes}</span>
+                <span className="text-[10px]" style={{ color: C.muted }}>▲{r.upvotes} ▼{r.downvotes}</span>
               </div>
-              <p className="mt-1.5 line-clamp-2 text-[11px] leading-snug text-[#a6998a]">{r.body}</p>
+              <p className="mt-1.5 line-clamp-2 pl-2 text-[11px] leading-snug" style={{ color: C.muted }}>
+                {r.body}
+              </p>
             </Link>
           ))}
           {mine.length === 0 && (
-            <p className="rounded-2xl border border-dashed border-[#332c25] p-6 text-center text-xs text-[#6f6459]">
+            <p
+              className="rounded-2xl border-2 border-dashed p-6 text-center text-xs"
+              style={{ borderColor: C.line, color: C.muted }}
+            >
               No reviews yet. Your first one on any venue earns a bonus.
             </p>
           )}
@@ -121,7 +146,8 @@ export default function Profile() {
         {mode === 'cloud' && (
           <button
             onClick={() => signOut()}
-            className="mt-6 w-full rounded-xl border border-[#332c25] py-2.5 text-sm text-[#a6998a]"
+            className="cut mt-6 w-full rounded-2xl py-3 text-sm font-bold"
+            style={{ background: C.card, color: C.muted }}
           >
             Sign out
           </button>
@@ -129,38 +155,44 @@ export default function Profile() {
 
         {/* Prototype-only controls; hidden once real accounts exist. */}
         {mode === 'local' && (
-        <div className="mt-8 rounded-2xl border border-dashed border-[#332c25] p-3.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6f6459]">
-            Prototype controls
-          </p>
-          <p className="mt-1 text-[10px] leading-relaxed text-[#6f6459]">
-            Switch accounts to feel the mechanics from different tiers. Not part of the real product.
-          </p>
-          <select
-            value={me.id}
-            onChange={(e) => switchUser(e.target.value)}
-            className="mt-2 w-full rounded-lg border border-[#332c25] bg-[#1a1714] px-2 py-2 text-xs outline-none"
+          <div
+            className="mt-8 rounded-2xl border-2 border-dashed p-3.5"
+            style={{ borderColor: C.line }}
           >
-            {Object.values(users).map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.username} — {u.credibility} pts ({tierFor(u.credibility).label}
-                {u.status !== 'active' ? `, ${u.status}` : ''})
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={reset}
-            className="mt-2 w-full rounded-lg border border-[#332c25] py-2 text-xs text-[#a6998a]"
-          >
-            Reset all prototype data
-          </button>
-        </div>
+            <p className="text-[10px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>
+              Prototype controls
+            </p>
+            <p className="mt-1 text-[10px] leading-relaxed" style={{ color: C.muted }}>
+              Switch accounts to feel the mechanics from different tiers. Not part of the real product.
+            </p>
+            <select
+              value={me.id}
+              onChange={(e) => switchUser(e.target.value)}
+              className="cut mt-2 w-full rounded-xl px-2.5 py-2.5 text-xs font-semibold outline-none"
+              style={{ background: C.card, color: C.ink }}
+            >
+              {Object.values(users).map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.username} — {u.credibility} pts ({tierFor(u.credibility).label}
+                  {u.status !== 'active' ? `, ${u.status}` : ''})
+                </option>
+              ))}
+            </select>
+            <button
+              onClick={reset}
+              className="mt-2 w-full rounded-xl py-2.5 text-xs font-bold"
+              style={{ background: C.paper2, color: C.muted }}
+            >
+              Reset all prototype data
+            </button>
+          </div>
         )}
 
         {isGuest && (
           <Link
             href="/auth"
-            className="mt-6 block rounded-xl bg-[#f5a524] py-3 text-center text-sm font-bold text-[#100e0c]"
+            className="cut-lift mt-6 block rounded-2xl py-3.5 text-center text-sm font-extrabold"
+            style={{ background: C.gold, color: '#fffdf8' }}
           >
             Sign in to start reviewing
           </Link>
@@ -170,11 +202,15 @@ export default function Profile() {
   )
 }
 
-function Cell({ label, value, accent }: { label: string; value: number; accent?: string }) {
+function statusColor(status: string) {
+  return status === 'live' ? C.leaf : status === 'held' ? C.gold : status === 'removed' ? C.chili : C.sand
+}
+
+function Cell({ label, value, tone }: { label: string; value: number; tone: string }) {
   return (
-    <div className="rounded-xl bg-[#241f1a] px-2 py-2 text-center">
-      <p className="text-sm font-bold" style={{ color: accent ?? '#f5efe6' }}>{value}</p>
-      <p className="mt-0.5 text-[9px] uppercase tracking-wide text-[#6f6459]">{label}</p>
+    <div className="rounded-xl px-2 py-2 text-center" style={{ background: C.paper2 }}>
+      <p className="text-base font-extrabold leading-none" style={{ color: tone }}>{value}</p>
+      <p className="mt-1 text-[9px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>{label}</p>
     </div>
   )
 }
@@ -182,24 +218,18 @@ function Cell({ label, value, accent }: { label: string; value: number; accent?:
 function Rule({ label, value, good }: { label: string; value: string; good?: boolean }) {
   return (
     <li className="flex justify-between">
-      <span className="text-[#a6998a]">{label}</span>
-      <span className="font-bold" style={{ color: good ? '#34d399' : '#ef4444' }}>{value}</span>
+      <span style={{ color: C.muted }}>{label}</span>
+      <span className="font-extrabold" style={{ color: good ? C.leaf : C.chili }}>{value}</span>
     </li>
   )
 }
 
 function StatusPill({ status }: { status: string }) {
-  const map: Record<string, string> = {
-    live: '#34d399',
-    held: '#f5a524',
-    removed: '#ef4444',
-    rejected: '#6f6459',
-  }
-  const c = map[status] ?? '#6f6459'
+  const c = statusColor(status)
   return (
     <span
-      className="shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase"
-      style={{ background: `${c}1f`, color: c }}
+      className="shrink-0 rounded-full px-2.5 py-1 text-[9px] font-extrabold uppercase"
+      style={{ background: c, color: '#fffdf8' }}
     >
       {status}
     </span>

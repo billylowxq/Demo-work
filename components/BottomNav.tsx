@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { C } from './ui'
 
 const TABS = [
   { href: '/', label: 'Discover', icon: 'M3 11l9-8 9 8v9a2 2 0 01-2 2h-4v-6H9v6H5a2 2 0 01-2-2z' },
@@ -15,21 +16,42 @@ export default function BottomNav() {
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40">
-      <div className="mx-auto max-w-[480px] border-t border-[#332c25] bg-[#16130f]/95 backdrop-blur">
-        <div className="grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">
+      <div
+        className="mx-auto max-w-[480px] border-t"
+        style={{ background: C.paper, borderColor: C.line }}
+      >
+        <div className="grid grid-cols-4 px-3 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]">
           {TABS.map((t) => {
             const active = t.href === '/' ? path === '/' : path.startsWith(t.href)
             return (
-              <Link
-                key={t.href}
-                href={t.href}
-                className="flex flex-col items-center gap-1 py-2.5 transition-colors"
-                style={{ color: active ? '#f5a524' : '#a6998a' }}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d={t.icon} />
-                </svg>
-                <span className="text-[10px] font-medium">{t.label}</span>
+              <Link key={t.href} href={t.href} className="flex flex-col items-center gap-1">
+                <span
+                  className="flex h-9 w-11 items-center justify-center rounded-xl transition-transform duration-200"
+                  style={{
+                    background: active ? C.navy : 'transparent',
+                    transform: active ? 'translate3d(0,-2px,0)' : 'none',
+                    boxShadow: active ? '0 4px 10px -3px rgba(18,41,77,0.5)' : 'none',
+                  }}
+                >
+                  <svg
+                    width="19"
+                    height="19"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke={active ? C.card : C.muted}
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d={t.icon} />
+                  </svg>
+                </span>
+                <span
+                  className="text-[10px] font-bold"
+                  style={{ color: active ? C.navy : C.muted }}
+                >
+                  {t.label}
+                </span>
               </Link>
             )
           })}

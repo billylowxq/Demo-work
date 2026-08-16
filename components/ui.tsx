@@ -3,19 +3,36 @@
 import { TIERS, tierFor } from '@/lib/scoring'
 import type { User } from '@/lib/types'
 
+export const C = {
+  ink: '#12294d',
+  navy: '#1b3d6d',
+  blue: '#3d6fa8',
+  blueSoft: '#7ea6cf',
+  paper: '#f1e7d3',
+  paper2: '#e7dbc2',
+  card: '#fdf9f0',
+  sand: '#d9c29b',
+  gold: '#c08b3e',
+  goldSoft: '#e0b877',
+  leaf: '#2e7d4f',
+  chili: '#c0392b',
+  muted: '#7d7060',
+  line: '#dccdae',
+}
+
 export function TierBadge({ user, size = 'sm' }: { user: User; size?: 'sm' | 'md' }) {
   const tier = tierFor(user.credibility)
   const restricted = user.status !== 'active'
-  const color = restricted ? '#ef4444' : tier.accent
+  const color = restricted ? C.chili : tier.accent
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full font-semibold ${
-        size === 'md' ? 'px-3 py-1 text-xs' : 'px-2 py-0.5 text-[10px]'
+      className={`inline-flex items-center gap-1 rounded-full font-bold ${
+        size === 'md' ? 'px-3 py-1 text-[11px]' : 'px-2 py-0.5 text-[10px]'
       }`}
-      style={{ background: `${color}1f`, color, border: `1px solid ${color}44` }}
+      style={{ background: color, color: '#fdf9f0' }}
     >
       {restricted ? 'Restricted' : tier.label}
-      {!restricted && <span className="opacity-60">·{tier.weight}×</span>}
+      {!restricted && <span className="opacity-70">{tier.weight}×</span>}
     </span>
   )
 }
@@ -25,17 +42,18 @@ export function Stars({ value, size = 14 }: { value: number; size?: number }) {
     <span className="inline-flex items-center gap-px" aria-label={`${value} out of 5`}>
       {[1, 2, 3, 4, 5].map((i) => {
         const fill = Math.max(0, Math.min(1, value - i + 1))
+        const id = `st${i}-${Math.round(fill * 100)}`
         return (
           <svg key={i} width={size} height={size} viewBox="0 0 24 24" aria-hidden>
             <defs>
-              <linearGradient id={`s${i}-${Math.round(fill * 100)}`}>
-                <stop offset={`${fill * 100}%`} stopColor="#f5a524" />
-                <stop offset={`${fill * 100}%`} stopColor="#3b332b" />
+              <linearGradient id={id}>
+                <stop offset={`${fill * 100}%`} stopColor={C.gold} />
+                <stop offset={`${fill * 100}%`} stopColor="#d8cbb2" />
               </linearGradient>
             </defs>
             <path
               d="M12 2.5l2.9 5.9 6.5.95-4.7 4.58 1.11 6.47L12 17.35l-5.81 3.05 1.11-6.47-4.7-4.58 6.5-.95z"
-              fill={`url(#s${i}-${Math.round(fill * 100)})`}
+              fill={`url(#${id})`}
             />
           </svg>
         )
@@ -44,53 +62,59 @@ export function Stars({ value, size = 14 }: { value: number; size?: number }) {
   )
 }
 
-export function ScoreDial({
+export function scoreColor(score: number) {
+  return score >= 4.2 ? C.leaf : score >= 3.5 ? C.gold : score > 0 ? C.chili : '#b4a68e'
+}
+
+/** Score shown as a stack of cut-paper bars rather than a ring — closer to
+ *  the layered-stock language, and legible at a glance on a small card. */
+export function ScoreBlock({
   score,
   confident,
-  size = 74,
+  size = 'sm',
 }: {
   score: number
   confident: boolean
-  size?: number
+  size?: 'sm' | 'lg'
 }) {
-  const pct = Math.max(0, Math.min(1, score / 5))
-  const r = size / 2 - 5
-  const circ = 2 * Math.PI * r
-  const color = score >= 4.2 ? '#34d399' : score >= 3.5 ? '#f5a524' : score > 0 ? '#ef4444' : '#4b4239'
+  const safe = scoreColor(score)
+  const big = size === 'lg'
+  const filled = Math.round((Math.max(0, Math.min(5, score)) / 5) * 5)
 
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#2b2520" strokeWidth={5} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth={5}
-          strokeLinecap="round"
-          strokeDasharray={circ}
-          strokeDashoffset={circ * (1 - pct)}
-          style={{ transition: 'stroke-dashoffset 500ms ease' }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-lg font-bold leading-none" style={{ color }}>
-          {score > 0 ? score.toFixed(1) : '—'}
+    <div
+      className={`cut relative flex shrink-0 flex-col items-center justify-center rounded-2xl ${
+        big ? 'h-[86px] w-[76px]' : 'h-[62px] w-[54px]'
+      }`}
+      style={{ background: C.card }}
+    >
+      <span
+        className={`font-extrabold leading-none ${big ? 'text-2xl' : 'text-lg'}`}
+        style={{ color: safe }}
+      >
+        {score > 0 ? score.toFixed(1) : '—'}
+      </span>
+      <span className="mt-1 flex gap-[2px]">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span
+            key={i}
+            className="rounded-full"
+            style={{
+              width: big ? 7 : 5,
+              height: 3,
+              background: i < filled ? safe : '#ddd0b6',
+            }}
+          />
+        ))}
+      </span>
+      {!confident && score > 0 && (
+        <span
+          className={`mt-1 uppercase tracking-wide ${big ? 'text-[8px]' : 'text-[7px]'}`}
+          style={{ color: C.muted }}
+        >
+          {big ? 'provisional' : 'prov.'}
         </span>
-        {/* The word only fits on the large dial; on compact cards a dot
-            carries the same meaning without overflowing the ring. */}
-        {!confident && score > 0 &&
-          (size >= 74 ? (
-            <span className="text-[8px] uppercase tracking-wide text-[#a6998a]">provisional</span>
-          ) : (
-            <span
-              className="mt-0.5 h-1 w-1 rounded-full bg-[#a6998a]"
-              title="Provisional — not enough weighted reviews yet"
-            />
-          ))}
-      </div>
+      )}
     </div>
   )
 }
@@ -101,11 +125,14 @@ export function TierLegend() {
       {TIERS.map((t) => (
         <div key={t.id} className="flex items-center justify-between text-xs">
           <span className="flex items-center gap-2">
-            <span className="h-2 w-2 rounded-full" style={{ background: t.accent }} />
-            <span className="text-[#f5efe6]">{t.label}</span>
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: t.accent }} />
+            <span className="font-medium" style={{ color: C.ink }}>
+              {t.label}
+            </span>
           </span>
-          <span className="text-[#a6998a]">
-            {t.min}+ pts · <span className="text-[#f5efe6]">{t.weight}×</span> weight
+          <span style={{ color: C.muted }}>
+            {t.min}+ pts ·{' '}
+            <strong style={{ color: C.ink }}>{t.weight}×</strong>
           </span>
         </div>
       ))}
@@ -113,11 +140,53 @@ export function TierLegend() {
   )
 }
 
-export function Header({ title, subtitle }: { title: string; subtitle?: string }) {
+/** Navy masthead used at the top of the secondary screens. */
+export function Crest({
+  title,
+  subtitle,
+  right,
+}: {
+  title: string
+  subtitle?: string
+  right?: React.ReactNode
+}) {
   return (
-    <header className="px-5 pt-6 pb-3">
-      <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-      {subtitle && <p className="mt-1 text-sm text-[#a6998a]">{subtitle}</p>}
+    <header
+      className="paper-grain relative overflow-hidden px-5 pt-7 pb-6"
+      style={{ background: `linear-gradient(160deg, ${C.ink} 0%, ${C.navy} 70%, ${C.blue} 140%)` }}
+    >
+      <div className="relative flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#fdf9f0]">{title}</h1>
+          {subtitle && <p className="mt-1 text-[13px] text-[#cfd9e6]">{subtitle}</p>}
+        </div>
+        {right}
+      </div>
+      {/* torn paper edge */}
+      <svg
+        viewBox="0 0 390 16"
+        preserveAspectRatio="none"
+        className="absolute inset-x-0 bottom-[-1px] h-4 w-full"
+      >
+        <path d="M0 10c40-9 74 6 116 1s70-11 108-5 88 12 130 6 36-4 36-4v10H0z" fill={C.paper} />
+      </svg>
     </header>
+  )
+}
+
+export function Skeleton({ className = '', style }: { className?: string; style?: React.CSSProperties }) {
+  return <div className={`skeleton ${className}`} style={style} />
+}
+
+export function CardSkeleton() {
+  return (
+    <div className="cut flex items-center gap-3 rounded-2xl p-3" style={{ background: C.card }}>
+      <Skeleton style={{ width: 54, height: 62, borderRadius: 16 }} />
+      <div className="flex-1 space-y-2">
+        <Skeleton style={{ height: 13, width: '65%' }} />
+        <Skeleton style={{ height: 10, width: '45%' }} />
+        <Skeleton style={{ height: 10, width: '30%' }} />
+      </div>
+    </div>
   )
 }

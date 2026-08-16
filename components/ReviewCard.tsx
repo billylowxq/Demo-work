@@ -2,7 +2,8 @@
 
 import { useStore } from '@/lib/store'
 import { canDownvote, weightFor } from '@/lib/scoring'
-import { TierBadge, Stars } from '@/components/ui'
+import { C, Stars, TierBadge } from '@/components/ui'
+import SwipeToVote from '@/components/SwipeToVote'
 import type { Review } from '@/lib/types'
 
 function ago(iso: string) {
@@ -18,74 +19,101 @@ export default function ReviewCard({ review }: { review: Review }) {
   const author = users[review.authorId]
   const vote = myVote(review.id)
   const isMine = review.authorId === me.id
-  const canDown = canDownvote(me)
+  const canDown = canDownvote(me) && !isMine
+  const canUp = !isMine
   const weight = author ? weightFor(author) : 0.5
 
+  const reason = isMine
+    ? 'your own review'
+    : !canDownvote(me)
+      ? 'upvote only — Regular tier unlocks downvotes'
+      : undefined
+
   return (
-    <article className="rounded-2xl border border-[#332c25] bg-[#1a1714] p-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate text-sm font-semibold">{author?.username ?? 'unknown'}</span>
-            {author && <TierBadge user={author} />}
+    <SwipeToVote
+      canUpvote={canUp}
+      canDownvote={canDown}
+      disabledReason={reason}
+      onUpvote={() => castVote(review.id, 1)}
+      onDownvote={() => castVote(review.id, -1)}
+    >
+      <article
+        className="cut relative overflow-hidden rounded-2xl p-3.5"
+        style={{ background: C.card }}
+      >
+        <span
+          className="absolute inset-y-0 left-0 w-1.5"
+          style={{ background: author ? (author.status === 'active' ? C.blue : C.chili) : C.sand }}
+        />
+
+        <div className="flex items-start justify-between gap-2 pl-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="truncate text-sm font-bold" style={{ color: C.ink }}>
+                {author?.username ?? 'unknown'}
+              </span>
+              {author && <TierBadge user={author} />}
+            </div>
+            <div className="mt-1 flex items-center gap-2">
+              <Stars value={review.rating} size={12} />
+              <span className="text-[11px]" style={{ color: C.muted }}>
+                {ago(review.createdAt)}
+              </span>
+            </div>
           </div>
-          <div className="mt-1 flex items-center gap-2">
-            <Stars value={review.rating} size={12} />
-            <span className="text-[11px] text-[#a6998a]">{ago(review.createdAt)}</span>
-          </div>
+          <span
+            className="shrink-0 rounded-xl px-2.5 py-1 text-sm font-extrabold"
+            style={{ background: C.paper2, color: C.navy }}
+          >
+            {review.rating.toFixed(1)}
+          </span>
         </div>
-        <span className="shrink-0 rounded-lg bg-[#241f1a] px-2 py-1 text-xs font-bold text-[#f5a524]">
-          {review.rating.toFixed(1)}
-        </span>
-      </div>
 
-      <p className="mt-2.5 text-[13px] leading-relaxed text-[#e6ddd1]">{review.body}</p>
-
-      <div className="mt-3 flex items-center gap-2">
-        <button
-          onClick={() => !isMine && castVote(review.id, 1)}
-          disabled={isMine}
-          className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-35"
-          style={{
-            borderColor: vote === 1 ? '#34d399' : '#332c25',
-            background: vote === 1 ? '#34d39922' : 'transparent',
-            color: vote === 1 ? '#34d399' : '#a6998a',
-          }}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 19V5M5 12l7-7 7 7" />
-          </svg>
-          {review.upvotes}
-        </button>
-
-        <button
-          onClick={() => !isMine && canDown && castVote(review.id, -1)}
-          disabled={isMine || !canDown}
-          title={!canDown ? 'Downvoting unlocks at Regular tier (50 pts)' : undefined}
-          className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-35"
-          style={{
-            borderColor: vote === -1 ? '#ef4444' : '#332c25',
-            background: vote === -1 ? '#ef444422' : 'transparent',
-            color: vote === -1 ? '#ef4444' : '#a6998a',
-          }}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 5v14M5 12l7 7 7-7" />
-          </svg>
-          {review.downvotes}
-        </button>
-
-        <span className="ml-auto text-[10px] text-[#6f6459]">
-          counts {weight}× toward score
-        </span>
-      </div>
-
-      {isMine && <p className="mt-2 text-[10px] text-[#6f6459]">You wrote this — you cannot vote on it.</p>}
-      {!isMine && !canDown && (
-        <p className="mt-2 text-[10px] text-[#6f6459]">
-          Downvoting unlocks at Regular tier. Keeps vote brigades expensive.
+        <p className="mt-2.5 pl-2 text-[13px] leading-relaxed" style={{ color: '#2c3e5c' }}>
+          {review.body}
         </p>
-      )}
-    </article>
+
+        <div className="mt-3 flex items-center gap-2 pl-2">
+          <button
+            onClick={() => canUp && castVote(review.id, 1)}
+            disabled={!canUp}
+            className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-95 disabled:opacity-40"
+            style={{
+              background: vote === 1 ? C.leaf : C.paper2,
+              color: vote === 1 ? C.card : C.muted,
+            }}
+          >
+            ▲ {review.upvotes}
+          </button>
+
+          <button
+            onClick={() => canDown && castVote(review.id, -1)}
+            disabled={!canDown}
+            className="flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-95 disabled:opacity-40"
+            style={{
+              background: vote === -1 ? C.chili : C.paper2,
+              color: vote === -1 ? C.card : C.muted,
+            }}
+          >
+            ▼ {review.downvotes}
+          </button>
+
+          <span className="ml-auto text-[10px] font-medium" style={{ color: C.muted }}>
+            counts {weight}×
+          </span>
+        </div>
+
+        {reason && (
+          <p className="mt-2 pl-2 text-[10px]" style={{ color: C.muted }}>
+            {isMine ? 'You wrote this — you cannot vote on it.' : 'Swipe right to upvote. ' + reason}
+          </p>
+        )}
+        {!reason && (
+          <p className="mt-2 pl-2 text-[10px]" style={{ color: C.muted }}>
+            Swipe right to upvote, left to downvote.
+          </p>
+        )}
+      </article>
+    </SwipeToVote>
   )
 }

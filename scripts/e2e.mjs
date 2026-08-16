@@ -51,10 +51,10 @@ check('one review per venue enforced', await page.locator('text=already reviewed
 await page.goto(`${BASE}/place/p1`, { waitUntil: 'networkidle' })
 await page.waitForTimeout(500)
 const upBtn = page.locator('article button').first()
-const upBefore = Number((await upBtn.innerText()).trim())
+const upBefore = Number((await upBtn.innerText()).replace(/\D/g, ''))
 await upBtn.click()
 await page.waitForTimeout(400)
-const upAfter = Number((await page.locator('article button').first().innerText()).trim())
+const upAfter = Number((await page.locator('article button').first().innerText()).replace(/\D/g, ''))
 check('upvote registers', upAfter === upBefore + 1, `${upBefore} → ${upAfter}`)
 
 // --- self-vote blocked ----------------------------------------------------
@@ -74,7 +74,7 @@ await page.selectOption('select', 'u9') // HungryIntern, 28 pts = Newcomer
 await page.waitForTimeout(400)
 await page.goto(`${BASE}/place/p1`, { waitUntil: 'networkidle' })
 await page.waitForTimeout(500)
-check('newcomer downvote gated', await page.locator('text=Downvoting unlocks at Regular tier').count() > 0)
+check('newcomer downvote gated', await page.locator('text=Regular tier unlocks downvotes').count() > 0)
 
 console.log('\n' + (errors.length ? 'CONSOLE ERRORS:\n' + errors.join('\n') : 'no console errors'))
 await browser.close()

@@ -15,11 +15,11 @@ export const TIERS: {
   weight: number
   accent: string
 }[] = [
-  { id: 'newcomer', label: 'Newcomer', min: 0, weight: 0.5, accent: '#94a3b8' },
-  { id: 'regular', label: 'Regular', min: 50, weight: 1.0, accent: '#38bdf8' },
-  { id: 'trusted', label: 'Trusted', min: 200, weight: 1.75, accent: '#34d399' },
-  { id: 'connoisseur', label: 'Connoisseur', min: 600, weight: 2.5, accent: '#fbbf24' },
-  { id: 'elite', label: 'Honest Elite', min: 1500, weight: 3.0, accent: '#f472b6' },
+  { id: 'newcomer', label: 'Newcomer', min: 0, weight: 0.5, accent: '#8b95a3' },
+  { id: 'regular', label: 'Regular', min: 50, weight: 1.0, accent: '#3d6fa8' },
+  { id: 'trusted', label: 'Trusted', min: 200, weight: 1.75, accent: '#2e7d4f' },
+  { id: 'connoisseur', label: 'Connoisseur', min: 600, weight: 2.5, accent: '#c08b3e' },
+  { id: 'elite', label: 'Honest Elite', min: 1500, weight: 3.0, accent: '#c0392b' },
 ]
 
 export const POINTS = {

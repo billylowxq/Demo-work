@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import { useStore } from '@/lib/store'
 import { tierFor } from '@/lib/scoring'
-import { Header, TierBadge, TierLegend } from '@/components/ui'
+import { C, Crest, TierBadge, TierLegend } from '@/components/ui'
 
 export default function Leaderboard() {
   const { users, me } = useStore()
@@ -18,32 +18,31 @@ export default function Leaderboard() {
     [users]
   )
 
-  const hidden = useMemo(
-    () => Object.values(users).filter((u) => u.status !== 'active').length,
-    [users]
-  )
-
-  const medal = ['#f5a524', '#c9c4bd', '#b87333']
+  const hidden = useMemo(() => Object.values(users).filter((u) => u.status !== 'active').length, [users])
+  const medal = [C.gold, '#9fa8b3', '#b1743c']
 
   return (
     <main>
-      <Header title="Leaderboard" subtitle="Credibility earned, not bought." />
+      <Crest title="Leaderboard" subtitle="Credibility earned, not bought." />
 
-      <div className="px-5">
+      <div className="px-5 pt-4">
         <button
           onClick={() => setShowTiers((s) => !s)}
-          className="mb-3 w-full rounded-xl border border-[#332c25] bg-[#16130f] p-3 text-left"
+          className="cut w-full rounded-2xl p-3.5 text-left"
+          style={{ background: C.card }}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-[#6f6459]">
+            <span className="text-[11px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>
               How weighting works
             </span>
-            <span className="text-xs text-[#f5a524]">{showTiers ? 'Hide' : 'Show'}</span>
+            <span className="text-xs font-bold" style={{ color: C.navy }}>
+              {showTiers ? 'Hide' : 'Show'}
+            </span>
           </div>
           {showTiers && (
-            <div className="mt-3">
+            <div className="rise mt-3">
               <TierLegend />
-              <p className="mt-3 text-[11px] leading-relaxed text-[#a6998a]">
+              <p className="mt-3 text-[11px] leading-relaxed" style={{ color: C.muted }}>
                 Your tier sets how much your rating moves a venue&apos;s score. Newcomers count for
                 half a vote on purpose — new accounts are where abuse lives, so a farm of fresh
                 accounts has to be expensive rather than free.
@@ -52,24 +51,25 @@ export default function Leaderboard() {
           )}
         </button>
 
-        <ol className="space-y-2">
+        <ol className="mt-3 space-y-2.5">
           {ranked.map((u, i) => {
             const tier = tierFor(u.credibility)
             const isMe = u.id === me.id
             return (
               <li
                 key={u.id}
-                className="flex items-center gap-3 rounded-2xl border p-3"
+                className="rise cut relative flex items-center gap-3 overflow-hidden rounded-2xl p-3"
                 style={{
-                  borderColor: isMe ? '#f5a52466' : '#332c25',
-                  background: isMe ? '#f5a5240d' : '#1a1714',
+                  background: isMe ? '#fdf3dd' : C.card,
+                  animationDelay: `${Math.min(i, 9) * 35}ms`,
                 }}
               >
+                <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: tier.accent }} />
                 <span
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                  className="ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-extrabold"
                   style={{
-                    background: i < 3 ? `${medal[i]}22` : '#241f1a',
-                    color: i < 3 ? medal[i] : '#6f6459',
+                    background: i < 3 ? medal[i] : C.paper2,
+                    color: i < 3 ? '#fffdf8' : C.muted,
                   }}
                 >
                   {i + 1}
@@ -77,22 +77,24 @@ export default function Leaderboard() {
 
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate text-sm font-semibold">{u.username}</span>
-                    {isMe && <span className="text-[10px] font-bold text-[#f5a524]">YOU</span>}
+                    <span className="truncate text-sm font-bold" style={{ color: C.ink }}>{u.username}</span>
+                    {isMe && <span className="text-[10px] font-extrabold" style={{ color: C.gold }}>YOU</span>}
                   </div>
-                  <div className="mt-1 flex items-center gap-2">
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     <TierBadge user={u} />
-                    <span className="text-[10px] text-[#6f6459]">
+                    <span className="text-[10px]" style={{ color: C.muted }}>
                       {u.verifiedReviews} reviews · ▲{u.upvotesReceived} ▼{u.downvotesReceived}
                     </span>
                   </div>
                 </div>
 
                 <span className="shrink-0 text-right">
-                  <span className="block text-base font-bold" style={{ color: tier.accent }}>
+                  <span className="block text-lg font-extrabold leading-none" style={{ color: tier.accent }}>
                     {u.credibility.toLocaleString()}
                   </span>
-                  <span className="block text-[9px] uppercase tracking-wide text-[#6f6459]">pts</span>
+                  <span className="block text-[9px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>
+                    pts
+                  </span>
                 </span>
               </li>
             )
@@ -100,7 +102,10 @@ export default function Leaderboard() {
         </ol>
 
         {hidden > 0 && (
-          <p className="mt-4 rounded-xl border border-dashed border-[#332c25] p-3 text-center text-[11px] leading-relaxed text-[#6f6459]">
+          <p
+            className="mt-4 rounded-2xl border-2 border-dashed p-3.5 text-center text-[11px] leading-relaxed"
+            style={{ borderColor: C.line, color: C.muted }}
+          >
             {hidden} account{hidden === 1 ? '' : 's'} hidden from the board — restricted, suspended or
             banned. Losing the board is part of the penalty.
           </p>
