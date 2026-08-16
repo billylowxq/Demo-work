@@ -4,8 +4,9 @@ import Link from 'next/link'
 import { use, useMemo } from 'react'
 import { useStore } from '@/lib/store'
 import { rankReviews, scorePlace, GLOBAL_MEAN, PRIOR_STRENGTH } from '@/lib/scoring'
-import { C, ScoreBlock, Stars } from '@/components/ui'
+import { C, ScoreBlock } from '@/components/ui'
 import ReviewCard from '@/components/ReviewCard'
+import VenueMap from '@/components/VenueMap'
 
 export default function PlacePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
@@ -99,6 +100,45 @@ export default function PlacePage({ params }: { params: Promise<{ id: string }> 
             Write a review
           </Link>
         )}
+      </div>
+
+      {/* ---- geotag ---- */}
+      <div className="mt-6 flex items-center gap-3 px-5">
+        <h2 className="shrink-0 text-lg font-extrabold" style={{ color: C.ink }}>Where it is</h2>
+        <span className="h-px flex-1" style={{ background: C.line }} />
+        <span className="text-[10px] font-semibold" style={{ color: C.muted }}>
+          {place.lat.toFixed(5)}, {place.lng.toFixed(5)}
+        </span>
+      </div>
+
+      <div className="px-5 pt-3">
+        <VenueMap
+          pins={[{ id: place.id, name: place.name, lat: place.lat, lng: place.lng, score: score.honestScore, active: true }]}
+          center={[place.lat, place.lng]}
+          zoom={16}
+          height={210}
+        />
+
+        <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+          <a
+            href={`https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`}
+            target="_blank"
+            rel="noreferrer"
+            className="cut rounded-2xl py-3 text-center text-[12px] font-extrabold"
+            style={{ background: C.card, color: C.navy }}
+          >
+            Google Maps ↗
+          </a>
+          <a
+            href={`https://www.openstreetmap.org/?mlat=${place.lat}&mlon=${place.lng}#map=17/${place.lat}/${place.lng}`}
+            target="_blank"
+            rel="noreferrer"
+            className="cut rounded-2xl py-3 text-center text-[12px] font-extrabold"
+            style={{ background: C.card, color: C.navy }}
+          >
+            OpenStreetMap ↗
+          </a>
+        </div>
       </div>
 
       <div className="mt-6 flex items-center gap-3 px-5">

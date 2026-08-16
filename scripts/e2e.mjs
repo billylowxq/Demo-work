@@ -3,6 +3,15 @@ import { chromium } from 'playwright'
 const BASE = 'http://localhost:3100'
 const browser = await chromium.launch({ executablePath: '/opt/pw-browsers/chromium' })
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+// Skip the first-run welcome/category gate for tests that are not about it.
+await ctx.addInitScript(() => {
+  // Seed once only. addInitScript runs before EVERY document load, so an
+  // unconditional write would wipe state the test just created.
+  if (!window.localStorage.getItem('honest-app:v1')) {
+    window.localStorage.setItem('honest-app:v1', JSON.stringify({ onboarded: true, category: 'fnb' }))
+  }
+})
+
 const page = await ctx.newPage()
 
 const errors = []

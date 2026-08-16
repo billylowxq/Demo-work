@@ -7,7 +7,8 @@ import { POINTS, RESTRICT_BELOW, TIERS, tierFor } from '@/lib/scoring'
 import { C, Crest, Stars, TierBadge } from '@/components/ui'
 
 export default function Profile() {
-  const { me, users, reviews, places, switchUser, reset, mode, isGuest, signOut } = useStore()
+  const { me, users, reviews, places, switchUser, reset, mode, isGuest, signOut, category, restartOnboarding } =
+    useStore()
   const tier = tierFor(me.credibility)
   const next = TIERS[TIERS.findIndex((t) => t.id === tier.id) + 1]
   const progress = next
@@ -141,6 +142,24 @@ export default function Profile() {
               No reviews yet. Your first one on any venue earns a bonus.
             </p>
           )}
+        </div>
+
+        <div className="cut mt-6 flex items-center justify-between gap-3 rounded-2xl p-3.5" style={{ background: C.card }}>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wide" style={{ color: C.muted }}>
+              Category
+            </p>
+            <p className="mt-0.5 text-sm font-bold" style={{ color: C.ink }}>
+              {category === 'fnb' ? 'Food & Beverage' : (category ?? 'None')}
+            </p>
+          </div>
+          <button
+            onClick={restartOnboarding}
+            className="shrink-0 rounded-xl px-3 py-2 text-[11px] font-extrabold"
+            style={{ background: C.paper2, color: C.navy }}
+          >
+            Change
+          </button>
         </div>
 
         {mode === 'cloud' && (

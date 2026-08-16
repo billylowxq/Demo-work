@@ -7,7 +7,7 @@ import { scorePlace, tierFor } from '@/lib/scoring'
 import { C, CardSkeleton, ScoreBlock, Stars, scoreColor } from '@/components/ui'
 import PaperHero from '@/components/PaperHero'
 import SwipeDeck from '@/components/SwipeDeck'
-import MiniMap from '@/components/MiniMap'
+import VenueMap from '@/components/VenueMap'
 
 type Sort = 'score' | 'reviews' | 'name'
 
@@ -17,6 +17,7 @@ export default function Discover() {
   const [area, setArea] = useState<string | null>(null)
   const [sort, setSort] = useState<Sort>('score')
   const [view, setView] = useState<'list' | 'map'>('list')
+  const [picked, setPicked] = useState<string | null>(null)
 
   const areas = useMemo(() => [...new Set(places.map((p) => p.area))].sort(), [places])
 
@@ -206,15 +207,57 @@ export default function Discover() {
 
       {view === 'map' ? (
         <div className="px-5 pt-3">
-          <MiniMap
-            items={filtered.map((f) => ({
+          <VenueMap
+            height={400}
+            onSelect={setPicked}
+            pins={filtered.map((f) => ({
               id: f.place.id,
               name: f.place.name,
               lat: f.place.lat,
               lng: f.place.lng,
               score: f.score.honestScore,
+              active: picked === f.place.id,
             }))}
           />
+
+          {(() => {
+            const sel = filtered.find((f) => f.place.id === picked) ?? filtered[0]
+            if (!sel) return null
+            return (
+              <Link
+                key={sel.place.id}
+                href={`/place/${sel.place.id}`}
+                className="rise cut relative mt-3 flex items-center gap-3 overflow-hidden rounded-2xl p-3"
+                style={{ background: C.card }}
+              >
+                <span
+                  className="absolute inset-y-0 left-0 w-1.5"
+                  style={{ background: scoreColor(sel.score.honestScore) }}
+                />
+                <div className="pl-1.5">
+                  <ScoreBlock score={sel.score.honestScore} confident={sel.score.confident} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-bold leading-tight" style={{ color: C.ink }}>
+                    {sel.place.name}
+                  </p>
+                  <p className="mt-0.5 truncate text-[12px]" style={{ color: C.muted }}>
+                    {sel.place.cuisine} · {sel.place.area}
+                  </p>
+                  <p className="mt-1 text-[10px]" style={{ color: C.muted }}>
+                    {sel.place.lat.toFixed(4)}, {sel.place.lng.toFixed(4)}
+                  </p>
+                </div>
+                <span className="shrink-0 text-[11px] font-bold" style={{ color: C.navy }}>
+                  Open →
+                </span>
+              </Link>
+            )
+          })()}
+
+          <p className="mt-2 text-center text-[10px]" style={{ color: C.muted }}>
+            {picked ? 'Tap the card to open the venue' : 'Tap a pin to pick a venue'}
+          </p>
         </div>
       ) : (
         <ul className="space-y-2.5 px-5 pt-3">

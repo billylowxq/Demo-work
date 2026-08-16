@@ -29,6 +29,9 @@ interface State {
   reviews: Review[]
   votes: Vote[]
   currentUserId: string
+  /** First-run flow: welcome seen, then a category chosen. */
+  onboarded: boolean
+  category: string | null
 }
 
 interface Ctx extends State {
@@ -50,6 +53,9 @@ interface Ctx extends State {
   refresh: () => Promise<void>
   signIn: (email: string) => Promise<{ ok: boolean; message: string }>
   signOut: () => Promise<void>
+  completeWelcome: () => void
+  setCategory: (id: string) => void
+  restartOnboarding: () => void
 }
 
 const StoreContext = createContext<Ctx | null>(null)
@@ -61,11 +67,21 @@ function localSeed(): State {
     reviews: REVIEWS,
     votes: [],
     currentUserId: CURRENT_USER_ID,
+    onboarded: false,
+    category: null,
   }
 }
 
 function emptyState(): State {
-  return { users: {}, places: [], reviews: [], votes: [], currentUserId: 'guest' }
+  return {
+    users: {},
+    places: [],
+    reviews: [],
+    votes: [],
+    currentUserId: 'guest',
+    onboarded: false,
+    category: null,
+  }
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -79,13 +95,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       const snap = await repo.loadSnapshot()
       if (!snap) return
-      setState({
+      setState((prev) => ({
+        ...prev,
         users: snap.users,
         places: snap.places,
         reviews: snap.reviews,
         votes: snap.votes,
         currentUserId: snap.meId ?? 'guest',
-      })
+      }))
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not reach the database')
@@ -129,8 +146,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready || mode === 'cloud') return
     try {
-      const { users, reviews, votes, currentUserId } = state
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ users, reviews, votes, currentUserId }))
+      const { users, reviews, votes, currentUserId, onboarded, category } = state
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ users, reviews, votes, currentUserId, onboarded, category })
+      )
     } catch {
       /* quota — non-fatal for a prototype */
     }
@@ -313,6 +333,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     // Prototype-only affordances; inert in cloud mode where identity is real.
+    const completeWelcome = () => setState((s) => ({ ...s, onboarded: true }))
+    const setCategory = (id: string) => setState((s) => ({ ...s, category: id }))
+    const restartOnboarding = () => setState((s) => ({ ...s, onboarded: false, category: null }))
+
     const switchUser = (userId: string) => {
       if (mode === 'cloud') return
       setState((s) => ({ ...s, currentUserId: userId }))
@@ -363,6 +387,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       refresh,
       signIn,
       signOut,
+      completeWelcome,
+      setCategory,
+      restartOnboarding,
     }
   }, [state, ready, mode, error, refresh])
 

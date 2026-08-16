@@ -8,6 +8,15 @@ const ctx = await browser.newContext({
   isMobile: true,
   hasTouch: true,
 })
+// Skip the first-run welcome/category gate for tests that are not about it.
+await ctx.addInitScript(() => {
+  // Seed once only. addInitScript runs before EVERY document load, so an
+  // unconditional write would wipe state the test just created.
+  if (!window.localStorage.getItem('honest-app:v1')) {
+    window.localStorage.setItem('honest-app:v1', JSON.stringify({ onboarded: true, category: 'fnb' }))
+  }
+})
+
 const page = await ctx.newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push(String(e)))
@@ -97,6 +106,10 @@ check('p95 frame within 60fps budget', swipeProbe.p95 <= 20, `${swipeProbe.p95.t
 await page.goto(`${BASE}/place/p1`, { waitUntil: 'networkidle' })
 await page.waitForTimeout(700)
 
+// The geotag map sits above the reviews now, so the first card can be
+// below the fold — scroll it in before computing drag coordinates.
+await page.locator('article').first().scrollIntoViewIfNeeded()
+await page.waitForTimeout(400)
 const upBefore = Number((await page.locator('article button').first().innerText()).replace(/\D/g, ''))
 const card = await page.locator('article').first().boundingBox()
 
