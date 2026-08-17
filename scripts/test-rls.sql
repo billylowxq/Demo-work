@@ -104,6 +104,19 @@ select t_as(null);
 select t_expect_error($$select ensure_profile('nobody_home')$$, 'a signed-out caller cannot register');
 
 \echo ''
+\echo '--- signing in by username ---'
+select t_check(email_for_login('alice_kl') = 'alice@example.com',
+               'a username resolves to its email',
+               coalesce(email_for_login('alice_kl'), 'null'));
+select t_check(email_for_login('ALICE_KL') = 'alice@example.com',
+               'the lookup is case-insensitive');
+select t_check(email_for_login('someone@else.com') = 'someone@else.com',
+               'an email passes straight through');
+select t_check(email_for_login('nobody_at_all') is null,
+               'an unknown username resolves to nothing');
+select t_check(email_for_login('') is null, 'an empty identifier resolves to nothing');
+
+\echo ''
 \echo '--- a user cannot promote or pay themselves ---'
 select t_as('33333333-3333-3333-3333-333333333333');
 select t_expect_error(

@@ -143,8 +143,7 @@ function Locked({ mode, username }: { mode: 'local' | 'cloud'; username: string 
               className="mt-4 rounded-xl px-3 py-2.5 text-[11px] leading-snug"
               style={{ background: '#f7edd9', color: '#8a6420' }}
             >
-              Prototype mode: switch to <strong>honest_admin</strong> in the account switcher on your
-              profile to try the console.
+              Prototype mode: sign in as <strong>honestadmin</strong> to try the console.
             </p>
           )}
         </div>

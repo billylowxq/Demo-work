@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import SideNav from './SideNav'
 import BottomNav from './BottomNav'
+import AuthPrompt from './AuthPrompt'
 
 /* One frame, two navigation models.
 
@@ -18,6 +19,7 @@ export default function AppFrame({ children }: { children: ReactNode }) {
       <SideNav />
       <div className="shell pb-24 lg:pb-0">{children}</div>
       <BottomNav />
+      <AuthPrompt />
     </div>
   )
 }

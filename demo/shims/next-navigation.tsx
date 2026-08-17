@@ -9,9 +9,14 @@
 
 import { useEffect, useState } from 'react'
 
+function rawHash() {
+  return typeof window === 'undefined' ? '' : window.location.hash.replace(/^#/, '')
+}
+
 export function currentPath() {
-  const h = typeof window === 'undefined' ? '' : window.location.hash.replace(/^#/, '')
-  return h || '/'
+  const h = rawHash()
+  const path = h.includes('?') ? h.slice(0, h.indexOf('?')) : h
+  return path || '/'
 }
 
 const listeners = new Set<() => void>()
@@ -51,6 +56,17 @@ export function useRouter() {
   }
 }
 
+/* The query lives inside the hash here (#/auth?tab=register), so it has
+   to be parsed out rather than read from window.location.search. */
 export function useSearchParams() {
-  return new URLSearchParams()
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    const update = () => setTick((n) => n + 1)
+    listeners.add(update)
+    return () => {
+      listeners.delete(update)
+    }
+  }, [])
+  const h = rawHash()
+  return new URLSearchParams(h.includes('?') ? h.slice(h.indexOf('?')) : '')
 }

@@ -47,11 +47,18 @@ export default function WriteReview({ params }: { params: Promise<{ placeId: str
           something if it is attached to a real, persistent identity.
         </p>
         <Link
-          href="/auth"
-          className="cut-lift mt-4 block rounded-2xl py-3.5 text-center text-sm font-extrabold"
+          href={`/auth?tab=register&next=${encodeURIComponent(`/write/${place.id}`)}`}
+          className="lift cut-lift mt-4 block rounded-2xl py-3.5 text-center text-sm font-extrabold"
           style={{ background: C.gold, color: '#fffdf8' }}
         >
-          Sign in
+          Create an account
+        </Link>
+        <Link
+          href={`/auth?tab=signin&next=${encodeURIComponent(`/write/${place.id}`)}`}
+          className="cut tint mt-2 block rounded-2xl py-3 text-center text-sm font-bold"
+          style={{ background: C.paper2, color: C.navy }}
+        >
+          I already have one
         </Link>
         <Link href={`/place/${place.id}`} className="mt-2 block py-2 text-center text-sm" style={{ color: C.muted }}>
           Back to {place.name}

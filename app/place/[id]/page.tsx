@@ -10,7 +10,7 @@ import VenueMap from '@/components/VenueMap'
 
 export default function PlacePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
-  const { places, reviewsFor, users, me } = useStore()
+  const { places, reviewsFor, users, me, isGuest, requireAccount } = useStore()
   const place = places.find((p) => p.id === id)
 
   const all = reviewsFor(id)
@@ -99,6 +99,14 @@ export default function PlacePage({ params }: { params: Promise<{ id: string }> 
           ) : (
             <Link
               href={`/write/${place.id}`}
+              onClick={(e) => {
+                // Guests get the button, not a greyed-out stub: the reason
+                // to make an account lands better at the moment it is wanted.
+                if (isGuest) {
+                  e.preventDefault()
+                  requireAccount('write a review')
+                }
+              }}
               className="lift cut-lift mt-3 flex items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-extrabold transition-transform duration-150 active:scale-[0.98]"
               style={{ background: C.gold, color: '#fffdf8' }}
             >

@@ -13,7 +13,7 @@ type Sort = 'score' | 'reviews' | 'name'
 type Stat = { label: string; value: string; sub: string; tone: string }
 
 export default function Discover() {
-  const { visiblePlaces, reviews, users, me, ready } = useStore()
+  const { visiblePlaces, reviews, users, me, ready, isGuest } = useStore()
   const [q, setQ] = useState('')
   const [area, setArea] = useState<string | null>(null)
   const [sort, setSort] = useState<Sort>('score')
@@ -119,7 +119,7 @@ export default function Discover() {
         <div className="wrap relative flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-[#fdf9f0] lg:text-[38px]">
-              {greeting}, {me.username.split('_')[0]}
+              {greeting}{isGuest ? '' : `, ${me.username.split('_')[0]}`}
             </h1>
             <p className="mt-2 hidden max-w-[560px] text-[14px] leading-relaxed text-[#c3d0e2] lg:block">
               Every venue below is scored by who is talking, not just how many. A trusted

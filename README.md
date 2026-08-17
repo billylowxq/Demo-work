@@ -29,8 +29,28 @@ It runs with **no configuration**. The prototype ships with 24 real KL venues an
 
 ## Accounts, moderation and email
 
-Registration is email → 6-digit code → username, issued and verified by
-Supabase Auth. Moderation lives at `/admin` and is admin-only.
+Three levels of access:
+
+| | Can | Cannot |
+| --- | --- | --- |
+| **Guest** | Read every venue, review, score and the leaderboard | Write, vote |
+| **Member** | Everything a guest can, plus writing and voting | Reach `/admin` |
+| **Admin** | Everything, plus the console | — |
+
+Guests are not shown disabled buttons. The controls stay live, and using
+one raises a sign-in panel that says what an account is for and returns
+you to where you were. A greyed-out control explains nothing.
+
+Sign in takes a username or email plus a password. Registering takes an
+email and a password, verifies the address with a 6-digit code, then
+claims a username — issued and checked by Supabase Auth. Moderation lives
+at `/admin` and is admin-only.
+
+**Prototype mode ships a built-in admin: `honestadmin` / `abc123`.** It
+exists only when no database is configured — it guards a browser-local
+sandbox rather than an account, and stops working the moment the Supabase
+variables are set. It is in a public repository, so it is not a secret;
+see [`SETUP.md`](./SETUP.md) for making a real one.
 
 Both need a database. With none configured the app stays in prototype
 mode and both still work — the OTP code is printed on screen instead of

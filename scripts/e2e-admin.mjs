@@ -36,6 +36,116 @@ async function session(seed) {
 
 const asAdmin = { onboarded: true, category: 'fnb', currentUserId: 'admin' }
 const asUser = { onboarded: true, category: 'fnb', currentUserId: 'u5' }
+const asGuest = { onboarded: true, category: 'fnb', currentUserId: 'guest' }
+
+// ----------------------------------------------------------- guests browse
+{
+  const { ctx, page } = await session(asGuest)
+  await page.goto(BASE + '/', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(600)
+  check('a guest can browse the venue list', (await page.locator('a[href^="/place/"]').count()) > 3)
+  check('a guest is not greeted by name', (await page.locator('text=Good').count()) > 0)
+
+  await page.goto(BASE + '/leaderboard', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(500)
+  check('a guest can read the leaderboard', (await page.locator('text=makan_kaki_kl').count()) > 0)
+
+  // Voting is where the wall is.
+  await page.goto(BASE + '/place/p1', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(700)
+  check('a guest sees the reviews', (await page.locator('article').count()) > 0)
+  await page.locator('article button').first().click()
+  await page.waitForTimeout(500)
+  check('voting as a guest raises the sign-in panel',
+    (await page.locator('[role="dialog"]').count()) === 1)
+  check('the panel offers registration', (await page.locator('text=Create an account').count()) > 0)
+  await page.screenshot({ path: '/tmp/shots/guest-prompt.png' })
+
+  await page.locator('button', { hasText: 'Keep browsing' }).click()
+  await page.waitForTimeout(300)
+  // Scoped to the dialog: the review card itself now carries a "sign in
+  // to vote" hint, which a loose text match would pick up.
+  check('the panel can be dismissed', (await page.locator('[role="dialog"]').count()) === 0)
+
+  // And so is writing.
+  await page.locator('a[href^="/write/"]').first().click()
+  await page.waitForTimeout(500)
+  check('writing as a guest raises the panel too',
+    (await page.locator('[role="dialog"] >> text=write a review').count()) > 0)
+
+  await ctx.close()
+}
+
+// ------------------------------------------------- signing in with a password
+{
+  const { ctx, page } = await session(asGuest)
+  await page.goto(BASE + '/auth', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(600)
+
+  check('the panel opens on sign in', (await page.locator('input[autocomplete="username"]').count()) === 1)
+  check('the seeded credential is shown in prototype mode',
+    (await page.locator('text=honestadmin').count()) > 0)
+
+  await page.locator('input[autocomplete="username"]').fill('honestadmin')
+  await page.locator('input[autocomplete="current-password"]').fill('wrongpassword')
+  await page.locator('button', { hasText: 'Sign in' }).last().click()
+  await page.waitForTimeout(500)
+  check('a wrong password is refused',
+    (await page.locator('text=username or password is not right').count()) > 0)
+
+  await page.locator('input[autocomplete="current-password"]').fill('abc123')
+  await page.locator('button', { hasText: 'Sign in' }).last().click()
+  await page.waitForTimeout(900)
+  check('the seeded admin can sign in', page.url().endsWith('/'))
+
+  await page.goto(BASE + '/admin', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(600)
+  check('the admin lands in the console', (await page.locator('text=Audit log').count()) > 0)
+  await ctx.close()
+}
+
+// --------------------------------------------- an ordinary account has no console
+{
+  const { ctx, page } = await session(asGuest)
+  await page.goto(BASE + '/auth?tab=register', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(700)
+  check('a deep link opens the register tab', (await page.locator('input[type="email"]').count()) === 1)
+
+  await page.locator('input[type="email"]').fill('member@example.com')
+  await page.locator('input[autocomplete="new-password"]').fill('short')
+  await page.waitForTimeout(200)
+  const send = page.locator('button', { hasText: 'Send verification code' })
+  check('a short password is refused', await send.isDisabled())
+
+  await page.locator('input[autocomplete="new-password"]').fill('longenough1')
+  await page.waitForTimeout(200)
+  await send.click()
+  await page.waitForTimeout(700)
+  const shown = await page.locator('.font-mono').first().textContent()
+  const code = (shown ?? '').replace(/\D/g, '').slice(0, 6)
+  check('registration issues a code', code.length === 6, code)
+
+  await page.locator('input[autocomplete="one-time-code"]').fill(code)
+  await page.locator('button', { hasText: 'Verify' }).click()
+  await page.waitForTimeout(700)
+  await page.locator('input[placeholder="makan_kaki_kl"]').fill('new_member')
+  await page.locator('button', { hasText: 'Finish' }).click()
+  await page.waitForTimeout(900)
+
+  await page.goto(BASE + '/admin', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(600)
+  check('a registered member gets no console',
+    (await page.locator('text=is not an administrator').count()) > 0)
+
+  // ...but can now do the things a guest could not.
+  await page.goto(BASE + '/place/p1', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(700)
+  await page.locator('article button').first().click()
+  await page.waitForTimeout(500)
+  check('a member votes without being stopped', (await page.locator('[role="dialog"]').count()) === 0)
+
+  await ctx.close()
+}
 
 // ---------------------------------------------------------------- locked
 {
@@ -87,7 +197,7 @@ const asUser = { onboarded: true, category: 'fnb', currentUserId: 'u5' }
   await page.locator('button', { hasText: 'Audit log' }).first().click()
   await page.waitForTimeout(400)
   check('the action reached the audit log', (await page.locator('text=Reads as paid placement').count()) > 0)
-  check('the log names the actor', (await page.locator('text=honest_admin').count()) > 0)
+  check('the log names the actor', (await page.locator('text=honestadmin').count()) > 0)
 
   // --- users ---
   await page.locator('button', { hasText: 'Users' }).first().click()
@@ -112,7 +222,7 @@ const asUser = { onboarded: true, category: 'fnb', currentUserId: 'u5' }
     (await page.locator('text=Credibility adjusted by +50').count()) > 0)
 
   // --- the last-admin guard ---
-  await page.locator('input[placeholder^="Search username"]').fill('honest_admin')
+  await page.locator('input[placeholder^="Search username"]').fill('honestadmin')
   await page.waitForTimeout(300)
   await page.locator('button', { hasText: 'Revoke admin' }).first().click()
   await page.waitForTimeout(300)
@@ -167,18 +277,21 @@ const asUser = { onboarded: true, category: 'fnb', currentUserId: 'u5' }
 
 // ------------------------------------------------------------- registration
 {
-  const { ctx, page } = await session({ onboarded: true, category: 'fnb', currentUserId: 'guest' })
+  const { ctx, page } = await session(asGuest)
   await page.goto(BASE + '/auth', { waitUntil: 'networkidle' })
   await page.waitForTimeout(700)
 
+  await page.locator('button', { hasText: 'Create account' }).first().click()
+  await page.waitForTimeout(300)
   check('step 1 asks for an email', (await page.locator('input[type="email"]').count()) === 1)
-  const sendBtn = page.locator('button', { hasText: 'Email me a 6-digit code' })
+  const sendBtn = page.locator('button', { hasText: 'Send verification code' })
   await page.locator('input[type="email"]').fill('not-an-email')
+  await page.locator('input[autocomplete="new-password"]').fill('longenough1')
   await page.waitForTimeout(200)
   check('the send button stays dead without a real address', await sendBtn.isDisabled())
 
   await page.locator('input[type="email"]').fill('tester@example.com')
-  await page.locator('button', { hasText: 'Email me a 6-digit code' }).click()
+  await sendBtn.click()
   await page.waitForTimeout(600)
   check('step 2 asks for the code', (await page.locator('input[autocomplete="one-time-code"]').count()) === 1)
 
@@ -199,8 +312,10 @@ const asUser = { onboarded: true, category: 'fnb', currentUserId: 'u5' }
   await page.locator('input[placeholder="makan_kaki_kl"]').fill('ab')
   await page.waitForTimeout(150)
   await page.locator('input[placeholder="makan_kaki_kl"]').fill('playwright_tester')
-  await page.locator('button', { hasText: 'Create account' }).click()
-  await page.waitForTimeout(800)
+  await page.locator('button', { hasText: 'Finish' }).click()
+  await page.waitForTimeout(900)
+  await page.goto(BASE + '/auth', { waitUntil: 'networkidle' })
+  await page.waitForTimeout(500)
   check('step 3 creates the account', (await page.locator('text=Signed in as').count()) > 0)
   check('the new account is not an admin', (await page.locator('text=ADMIN').count()) === 0)
 

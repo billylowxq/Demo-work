@@ -39,7 +39,7 @@ for (const [tag, width, height] of WIDTHS) {
   })
   await ctx.addInitScript(() => {
     if (!window.localStorage.getItem('honest-app:v1')) {
-      window.localStorage.setItem('honest-app:v1', JSON.stringify({ onboarded: true, category: 'fnb' }))
+      window.localStorage.setItem('honest-app:v1', JSON.stringify({ onboarded: true, category: 'fnb', currentUserId: 'u5' }))
     }
   })
   const page = await ctx.newPage()

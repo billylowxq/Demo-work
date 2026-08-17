@@ -384,6 +384,39 @@ begin
 end $$;
 
 -- ============================================================
+-- Signing in with a username
+--
+-- Supabase Auth authenticates by email, but people remember the name
+-- they picked. This maps one to the other so the sign-in box can accept
+-- either.
+--
+-- The trade-off, stated plainly: this lets anyone turn a username they
+-- can see on the leaderboard into the email behind it. That is account
+-- enumeration, and it is the price of username sign-in on a system whose
+-- identity is an email address. It is a reasonable trade while the site
+-- is small and every username is already public; before opening the doors
+-- widely, either revoke execute on this function (sign-in by email only)
+-- or put a rate limit in front of it.
+-- ============================================================
+create or replace function email_for_login(p_identifier text)
+returns text language plpgsql stable security definer
+set search_path = public, pg_temp as $$
+declare
+  ident text := btrim(coalesce(p_identifier, ''));
+  found text;
+begin
+  if ident = '' then return null; end if;
+  if position('@' in ident) > 0 then return lower(ident); end if;
+
+  select u.email::text into found
+    from profiles p
+    join auth.users u on u.id = p.id
+   where lower(p.username) = lower(ident);
+
+  return found;
+end $$;
+
+-- ============================================================
 -- Admin: reviews
 -- ============================================================
 create or replace function admin_set_review_status(
@@ -760,7 +793,8 @@ revoke all on function
   admin_upsert_place(uuid, text, text, text, text, double precision, double precision, smallint, text),
   admin_set_place_hidden(uuid, boolean, text),
   admin_merge_places(uuid, uuid, text),
-  ensure_profile(text)
+  ensure_profile(text),
+  email_for_login(text)
 from public;
 
 grant execute on function
@@ -774,6 +808,10 @@ grant execute on function
   admin_merge_places(uuid, uuid, text),
   ensure_profile(text)
 to authenticated;
+
+-- Sign-in happens before you are authenticated, so this one is open to
+-- the anon role by necessity. See the note above it.
+grant execute on function email_for_login(text) to anon, authenticated;
 
 -- Internal helpers are not callable from a client at all.
 revoke all on function log_admin_action(profiles, text, text, uuid, text, text, jsonb),

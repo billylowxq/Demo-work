@@ -15,19 +15,23 @@ function ago(iso: string) {
 }
 
 export default function ReviewCard({ review }: { review: Review }) {
-  const { users, me, myVote, castVote } = useStore()
+  const { users, me, myVote, castVote, isGuest } = useStore()
   const author = users[review.authorId]
   const vote = myVote(review.id)
   const isMine = review.authorId === me.id
-  const canDown = canDownvote(me) && !isMine
-  const canUp = !isMine
+  /* A guest keeps live buttons: pressing one raises the sign-in panel,
+     which explains far more than a disabled control does. */
+  const canDown = isGuest || (canDownvote(me) && !isMine)
+  const canUp = isGuest || !isMine
   const weight = author ? weightFor(author) : 0.5
 
-  const reason = isMine
-    ? 'your own review'
-    : !canDownvote(me)
-      ? 'upvote only — Regular tier unlocks downvotes'
-      : undefined
+  const reason = isGuest
+    ? 'sign in to vote'
+    : isMine
+      ? 'your own review'
+      : !canDownvote(me)
+        ? 'upvote only — Regular tier unlocks downvotes'
+        : undefined
 
   return (
     <SwipeToVote
@@ -108,7 +112,9 @@ export default function ReviewCard({ review }: { review: Review }) {
             phone app that was never adapted. */}
         {reason && (
           <p className="mt-2 pl-2 text-[10px]" style={{ color: C.muted }}>
-            {isMine ? (
+            {isGuest ? (
+              'Voting needs an account. Reading does not.'
+            ) : isMine ? (
               'You wrote this — you cannot vote on it.'
             ) : (
               <>

@@ -43,12 +43,37 @@ export const USERS: User[] = [
   { id: 'u8', username: 'nasi_lemak_nerd', joinedAt: '2026-06-11', credibility: 61, verifiedReviews: 6, upvotesReceived: 9, downvotesReceived: 5, status: 'active' },
   { id: 'u9', username: 'HungryIntern', joinedAt: '2026-07-22', credibility: 28, verifiedReviews: 3, upvotesReceived: 4, downvotesReceived: 3, status: 'active' },
   { id: 'u10', username: 'foodie_promo_2026', joinedAt: '2026-08-01', credibility: -34, verifiedReviews: 4, upvotesReceived: 2, downvotesReceived: 26, status: 'restricted' },
-  { id: 'admin', username: 'honest_admin', joinedAt: '2025-10-01', credibility: 2400, verifiedReviews: 88, upvotesReceived: 402, downvotesReceived: 18, status: 'active', isAdmin: true },
+  { id: 'admin', username: 'honestadmin', joinedAt: '2025-10-01', credibility: 2400, verifiedReviews: 88, upvotesReceived: 402, downvotesReceived: 18, status: 'active', isAdmin: true },
 ]
 
-/** The signed-in user for the prototype. Deliberately a mid-tier account
- *  so the weighting mechanics are visible without being maxed out. */
+/** The persona the prototype account switcher offers first. Deliberately
+ *  a mid-tier account so the weighting mechanics are visible without
+ *  being maxed out. The app itself starts signed out. */
 export const CURRENT_USER_ID = 'u5'
+
+/* ---------------------------------------------------------------
+   Prototype credentials.
+
+   These only exist when no database is configured. Prototype mode has
+   no server and no shared state — everything lives in one browser's
+   localStorage — so this "password" unlocks a private sandbox, not an
+   account, and moderating in it affects nobody.
+
+   The moment NEXT_PUBLIC_SUPABASE_URL is set, this file is ignored
+   entirely: sign-in goes to Supabase Auth and the real admin is whoever
+   is on the admin_allowlist table. Do not carry abc123 across — it is
+   published in a public repository and is therefore not a secret.
+---------------------------------------------------------------- */
+
+export const DEMO_PASSWORDS: Record<string, string> = {
+  admin: 'abc123',
+}
+
+/** Stand-in addresses so the prototype can be signed into by email as
+ *  well as by username, matching what cloud mode expects. */
+export const DEMO_EMAILS: Record<string, string> = {
+  admin: 'honestadmin@thehonest.app',
+}
 
 type Seed = [place: string, author: string, rating: number, up: number, down: number, days: number, body: string]
 

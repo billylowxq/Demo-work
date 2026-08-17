@@ -13,7 +13,7 @@ import { C } from './ui'
    user never sees a flash of the welcome screen before the redirect. */
 
 export default function Gate({ children }: { children: ReactNode }) {
-  const { ready, onboarded, category, completeWelcome, setCategory, mode } = useStore()
+  const { ready, onboarded, category, completeWelcome, setCategory } = useStore()
 
   // Hold the splash until persisted state has been read, otherwise a
   // returning user gets a flash of the intro on every load.
@@ -25,8 +25,10 @@ export default function Gate({ children }: { children: ReactNode }) {
         onContinue={completeWelcome}
         onSignIn={() => {
           completeWelcome()
-          if (mode === 'cloud' && typeof window !== 'undefined') {
-            window.location.hash = '/auth'
+          if (typeof window !== 'undefined') {
+            // The demo build routes on the hash; the deployed app does not.
+            if (window.location.hash) window.location.hash = '/auth'
+            else window.location.href = '/auth'
           }
         }}
       />

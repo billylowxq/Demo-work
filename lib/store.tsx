@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { PLACES, REVIEWS, USERS, CURRENT_USER_ID } from './demo-data'
+import { PLACES, REVIEWS, USERS, CURRENT_USER_ID, DEMO_PASSWORDS, DEMO_EMAILS } from './demo-data'
 import type {
   ActionResult, AdminAction, AdminUser, Place, Review, ReviewStatus, User, UserStatus, Vote,
 } from './types'
@@ -48,6 +48,11 @@ export interface PendingOtp {
 
 interface State {
   users: Record<string, User>
+  /* Prototype mode only. There is no server here, so these guard a
+     browser-local sandbox rather than an account; cloud mode never reads
+     them and Supabase Auth owns credentials there. */
+  passwords: Record<string, string>
+  emails: Record<string, string>
   places: Place[]
   reviews: Review[]
   votes: Vote[]
@@ -84,13 +89,21 @@ interface Ctx extends State {
   adminSetPlaceHidden: (placeId: string, hidden: boolean, reason: string) => Promise<ActionResult>
   adminMergePlaces: (fromId: string, intoId: string, reason: string) => Promise<ActionResult>
 
-  // ---- registration ----
+  // ---- accounts ----
   otp: PendingOtp | null
+  signIn: (identifier: string, password: string) => Promise<ActionResult>
+  register: (email: string, password: string) => Promise<ActionResult>
   requestOtp: (email: string) => Promise<ActionResult>
   verifyOtp: (code: string) => Promise<ActionResult & { needsUsername?: boolean }>
   completeRegistration: (username: string) => Promise<ActionResult>
   cancelOtp: () => void
   needsUsername: boolean
+
+  /** Guests browse freely; the moment they try to write or vote this
+   *  raises the sign-in panel and remembers where to send them back. */
+  authPrompt: { intent: string; returnTo: string } | null
+  requireAccount: (intent: string) => boolean
+  dismissAuthPrompt: () => void
 
   switchUser: (userId: string) => void
   reset: () => void
@@ -106,11 +119,16 @@ const StoreContext = createContext<Ctx | null>(null)
 function localSeed(): State {
   return {
     users: Object.fromEntries(USERS.map((u) => [u.id, u])),
+    passwords: { ...DEMO_PASSWORDS },
+    emails: { ...DEMO_EMAILS },
     places: PLACES,
     reviews: REVIEWS,
     votes: [],
     adminActions: [],
-    currentUserId: CURRENT_USER_ID,
+    /* Signed out by default, in both modes. Browsing is the thing anyone
+       can do; an account is what writing and voting need. Starting on a
+       seeded persona made the product look like it required one. */
+    currentUserId: 'guest',
     onboarded: false,
     category: null,
   }
@@ -119,6 +137,8 @@ function localSeed(): State {
 function emptyState(): State {
   return {
     users: {},
+    passwords: {},
+    emails: {},
     places: [],
     reviews: [],
     votes: [],
@@ -151,6 +171,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [adminUsers, setAdminUsers] = useState<AdminUser[] | null>(null)
   const [otp, setOtp] = useState<PendingOtp | null>(null)
   const [needsUsername, setNeedsUsername] = useState(false)
+  const [authPrompt, setAuthPrompt] = useState<{ intent: string; returnTo: string } | null>(null)
+  /* Held between "create account" and the code step: cloud mode has
+     already created the auth user with this password, prototype mode
+     needs it when the profile is finally written. */
+  const [pendingPassword, setPendingPassword] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     if (mode !== 'cloud') return
@@ -195,7 +220,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                day this browser first loaded the app. */
             const merged = new Map((parsed.places ?? []).map((p) => [p.id, p]))
             for (const p of PLACES) if (!merged.has(p.id)) merged.set(p.id, p)
-            setState({ ...localSeed(), ...parsed, places: [...merged.values()] })
+            setState({
+              ...localSeed(),
+              ...parsed,
+              places: [...merged.values()],
+              // Seeded credentials win over anything stored, so the built-in
+              // admin still works in a browser that cached an older payload.
+              passwords: { ...parsed.passwords, ...DEMO_PASSWORDS },
+              emails: { ...parsed.emails, ...DEMO_EMAILS },
+            })
           }
         } catch {
           /* corrupt payload — fall back to seed */
@@ -218,10 +251,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready || mode === 'cloud') return
     try {
-      const { users, places, reviews, votes, adminActions, currentUserId, onboarded, category } = state
+      const { users, passwords, emails, places, reviews, votes, adminActions, currentUserId, onboarded, category } = state
       window.localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ users, places, reviews, votes, adminActions, currentUserId, onboarded, category })
+        JSON.stringify({ users, passwords, emails, places, reviews, votes, adminActions, currentUserId, onboarded, category })
       )
     } catch {
       /* quota — non-fatal for a prototype */
@@ -316,6 +349,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     const castVote = (reviewId: string, value: 1 | -1) => {
+      if (!requireAccount('vote on a review')) return
       if (mode === 'cloud') {
         repo
           .writeVote(reviewId, value, myVote(reviewId))
@@ -695,8 +729,82 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
 
     /* ---------------------------------------------------------------
-       Registration: email → 6-digit code → username
+       Accounts
+
+       Sign in:  username or email + password
+       Register: email + password → 6-digit code → username
+
+       Supabase Auth owns credentials and codes in cloud mode. Prototype
+       mode reproduces the same steps against local state so the whole
+       flow is walkable with nothing configured — including the seeded
+       admin, whose password guards a browser-local sandbox rather than
+       an account.
     ---------------------------------------------------------------- */
+
+    const signIn = async (identifier: string, password: string): Promise<ActionResult> => {
+      const ident = identifier.trim()
+      if (!ident) return fail('Enter your username or email.')
+      if (!password) return fail('Enter your password.')
+
+      if (mode === 'cloud') {
+        const sb = supabase()
+        if (!sb) return fail('Cloud mode is off — no database configured.')
+        let addr = ident
+        if (!ident.includes('@')) {
+          const { data, error: e } = await sb.rpc('email_for_login', { p_identifier: ident })
+          if (e) return fail(readableError(e))
+          if (!data) return fail('No account with that username.')
+          addr = String(data)
+        }
+        const { error: e2 } = await sb.auth.signInWithPassword({ email: addr, password })
+        // Deliberately vague: distinguishing "no such account" from "wrong
+        // password" tells an attacker which addresses are worth guessing at.
+        if (e2) return fail('That username or password is not right.')
+        await refresh()
+        setAuthPrompt(null)
+        return ok('Signed in.')
+      }
+
+      const lower = ident.toLowerCase()
+      const match = Object.values(state.users).find(
+        (u) => u.username.toLowerCase() === lower || (state.emails[u.id] ?? '').toLowerCase() === lower
+      )
+      if (!match || state.passwords[match.id] !== password) {
+        return fail('That username or password is not right.')
+      }
+      if (match.status === 'banned') return fail('That account is banned.')
+      setState((s) => ({ ...s, currentUserId: match.id }))
+      setAuthPrompt(null)
+      return ok('Signed in.')
+    }
+
+    const register = async (email: string, password: string): Promise<ActionResult> => {
+      const addr = email.trim().toLowerCase()
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(addr)) return fail('That does not look like an email address.')
+      if (password.length < 8) return fail('Use at least 8 characters.')
+      if (otp && Date.now() - otp.sentAt < OTP_RESEND_MS) {
+        const wait = Math.ceil((OTP_RESEND_MS - (Date.now() - otp.sentAt)) / 1000)
+        return fail(`Wait ${wait}s before asking for another code.`)
+      }
+
+      if (mode === 'cloud') {
+        const sb = supabase()
+        if (!sb) return fail('Cloud mode is off — no database configured.')
+        const { error: e } = await sb.auth.signUp({ email: addr, password })
+        if (e) return fail(e.message)
+        setPendingPassword(password)
+        setOtp({ email: addr, sentAt: Date.now(), attempts: 0 })
+        return ok(`We sent a 6-digit code to ${addr}.`)
+      }
+
+      if (Object.values(state.emails).some((e) => e.toLowerCase() === addr)) {
+        return fail('There is already an account on that address.')
+      }
+      const code = String(Math.floor(100000 + Math.random() * 900000))
+      setPendingPassword(password)
+      setOtp({ email: addr, sentAt: Date.now(), devCode: code, attempts: 0 })
+      return ok(`Prototype mode: your code is ${code}`)
+    }
 
     const requestOtp = async (email: string): Promise<ActionResult> => {
       const addr = email.trim().toLowerCase()
@@ -775,6 +883,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           await refresh()
           setNeedsUsername(false)
           setOtp(null)
+          setPendingPassword(null)
+          setAuthPrompt(null)
           return ok('Account ready.')
         } catch (e) {
           return fail(readableError(e))
@@ -783,8 +893,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       const email = otp?.email ?? ''
       const id = `u-${Date.now()}`
+      const password = pendingPassword
       setState((s) => ({
         ...s,
+        passwords: password ? { ...s.passwords, [id]: password } : s.passwords,
+        emails: email ? { ...s.emails, [id]: email } : s.emails,
         users: {
           ...s.users,
           [id]: {
@@ -803,13 +916,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }))
       setNeedsUsername(false)
       setOtp(null)
+      setPendingPassword(null)
+      setAuthPrompt(null)
       return ok('Account ready.')
     }
 
     const cancelOtp = () => {
       setOtp(null)
       setNeedsUsername(false)
+      setPendingPassword(null)
     }
+
+    /* Guests read everything and write nothing. Rather than disabling the
+       controls — which reads as "broken" — the action is attempted, and
+       this catches it and explains what is needed. */
+    const requireAccount = (intent: string) => {
+      if (!isGuest) return true
+      setAuthPrompt({
+        intent,
+        returnTo: typeof window !== 'undefined' ? window.location.pathname : '/',
+      })
+      return false
+    }
+
+    const dismissAuthPrompt = () => setAuthPrompt(null)
 
     // Prototype-only affordances; inert in cloud mode where identity is real.
     const completeWelcome = () => setState((s) => ({ ...s, onboarded: true }))
@@ -842,6 +972,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setOtp(null)
       setNeedsUsername(false)
       setAdminUsers(null)
+      setPendingPassword(null)
+      setAuthPrompt(null)
     }
 
     return {
@@ -869,11 +1001,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       adminSetPlaceHidden,
       adminMergePlaces,
       otp,
+      signIn,
+      register,
       requestOtp,
       verifyOtp,
       completeRegistration,
       cancelOtp,
       needsUsername,
+      authPrompt,
+      requireAccount,
+      dismissAuthPrompt,
       switchUser,
       reset,
       refresh,
@@ -882,7 +1019,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setCategory,
       restartOnboarding,
     }
-  }, [state, ready, mode, error, refresh, adminUsers, otp, needsUsername])
+  }, [state, ready, mode, error, refresh, adminUsers, otp, needsUsername, authPrompt, pendingPassword])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

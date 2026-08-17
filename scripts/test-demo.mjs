@@ -15,7 +15,7 @@ await ctx.addInitScript(() => {
   // Seed once only. addInitScript runs before EVERY document load, so an
   // unconditional write would wipe state the test just created.
   if (!window.localStorage.getItem('honest-app:v1')) {
-    window.localStorage.setItem('honest-app:v1', JSON.stringify({ onboarded: true, category: 'fnb' }))
+    window.localStorage.setItem('honest-app:v1', JSON.stringify({ onboarded: true, category: 'fnb', currentUserId: 'u5' }))
   }
 })
 
@@ -104,7 +104,7 @@ check('console shows the queue count', (await page.locator('text=Overview').coun
 const wide = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 await wide.addInitScript(() => {
   if (!window.localStorage.getItem('honest-app:v1')) {
-    window.localStorage.setItem('honest-app:v1', JSON.stringify({ onboarded: true, category: 'fnb' }))
+    window.localStorage.setItem('honest-app:v1', JSON.stringify({ onboarded: true, category: 'fnb', currentUserId: 'u5' }))
   }
 })
 const big = await wide.newPage()

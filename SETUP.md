@@ -81,8 +81,14 @@ This is the step that is easy to miss. Out of the box Supabase emails a
 magic **link**; the 6-digit code the app asks for only appears if the
 template says so.
 
-**Authentication → Email Templates → Magic Link**, and make the body
-include `{{ .Token }}`:
+**Authentication → Email Templates**, and put `{{ .Token }}` in the body
+of **both**:
+
+- **Confirm signup** — the code new registrations get
+- **Magic Link** — the code the "email me a one-time code instead" link
+  on the sign-in tab sends
+
+Same body works for both:
 
 ```html
 <h2>Your Honest App code</h2>
@@ -91,9 +97,11 @@ include `{{ .Token }}`:
 <p>It expires in an hour. If you didn't ask for it, ignore this email.</p>
 ```
 
-`signInWithOtp` and `verifyOtp({ type: 'email' })` — what `lib/store.tsx`
-already calls — then work as a numeric code. Leave the link in as well if
-you like; both work off the same token.
+`signUp`, `signInWithOtp` and `verifyOtp({ type: 'email' })` — what
+`lib/store.tsx` already calls — then work as a numeric code. Leave the
+link in as well if you like; both work off the same token.
+
+Verified against Supabase's own documentation on 2026-08-17.
 
 ---
 
@@ -131,17 +139,44 @@ key in Vercel.
 
 ---
 
+## 5b. Your real admin account
+
+The app ships with a built-in admin, **honestadmin / abc123**. That
+credential is deliberately confined to prototype mode: it lives in
+`lib/demo-data.ts`, guards a browser-local sandbox with no shared data,
+and stops working the moment the two environment variables above are set.
+
+It is also published in a public GitHub repository, so it is not a secret
+and must not follow you into production.
+
+Your real admin is made the ordinary way, once cloud mode is on:
+
+1. Open `/auth` → **Create account**.
+2. Register with the address you put on the allowlist in step 1, and a
+   password you choose.
+3. Verify the code, pick a username — `honestadmin` if you like the name.
+
+You get the admin flag because the address is on `admin_allowlist`, not
+because of anything you typed. If you ever need a second admin, promote
+them from the console's Users tab; every grant is logged.
+
+---
+
 ## 6. Check it worked
 
 1. Open the site in a private window. The rail should no longer say
    "Prototype mode".
-2. **/auth** → your allowlisted address → a code should land in your
-   inbox within a few seconds. Enter it, pick a username.
+2. **/auth** → **Create account** → your allowlisted address and a
+   password → a code should land in your inbox within a few seconds.
+   Enter it, pick a username.
 3. You should see an **ADMIN** badge, and Moderation should appear in the
    navigation. Open it: Overview, Queue, Reviews, Users, Venues, Audit log.
-4. Register a second account from a different address. It must **not** get
-   the badge, and `/admin` must show the locked screen.
-5. If you want to see the enforcement for yourself rather than take my
+4. Sign out, then sign back in with the username and password. Both
+   username and email should work in the identifier box.
+5. Register a second account from a different address. It must **not**
+   get the badge, and `/admin` must show the locked screen — but it must
+   be able to vote and write, which a signed-out visitor cannot.
+6. If you want to see the enforcement for yourself rather than take my
    word for it, run the security suite:
 
    ```bash
@@ -170,6 +205,15 @@ key in Vercel.
 | Downvotes need 50 credibility | Insert policy on `votes` |
 | No voting on your own review | Insert policy on `votes` |
 | Emails are admin-only | They live in `auth.users`; `admin_list_users()` is the only door |
+| Guests read but cannot write | Insert policies require `auth.uid()`; the sign-in panel is only the polite version |
+
+One deliberate trade-off worth knowing about: `email_for_login()` lets the
+sign-in box accept a username by mapping it to the email behind it. That
+means anyone can turn a username they can see on the leaderboard into an
+email address. It is a fair trade while the site is small, but before you
+open the doors widely either `revoke execute on function
+email_for_login(text) from anon, authenticated;` — sign-in by email only —
+or put a rate limit in front of it.
 
 The console in the browser enforces the same rules a second time so it can
 refuse an invalid action without a round trip and so prototype mode

@@ -220,7 +220,7 @@ export default function Profile() {
               className="lift cut-lift mt-6 block rounded-2xl py-3.5 text-center text-sm font-extrabold"
               style={{ background: C.gold, color: '#fffdf8' }}
             >
-              Sign in to start reviewing
+              Sign in or create an account
             </Link>
           )}
         </div>
