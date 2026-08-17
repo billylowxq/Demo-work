@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useStore } from '@/lib/store'
 import { C } from './ui'
 
 const TABS = [
@@ -13,6 +14,9 @@ const TABS = [
 
 export default function BottomNav() {
   const path = usePathname()
+  const { isAdmin } = useStore()
+  // A tab that always answers "permission denied" is not navigation.
+  const tabs = TABS.filter((t) => t.href !== '/admin' || isAdmin)
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 lg:hidden">
@@ -20,8 +24,11 @@ export default function BottomNav() {
         className="mx-auto max-w-[480px] border-t"
         style={{ background: C.paper, borderColor: C.line }}
       >
-        <div className="grid grid-cols-4 px-3 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]">
-          {TABS.map((t) => {
+        <div
+          className="grid px-3 pt-2 pb-[max(8px,env(safe-area-inset-bottom))]"
+          style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
+        >
+          {tabs.map((t) => {
             const active = t.href === '/' ? path === '/' : path.startsWith(t.href)
             return (
               <Link key={t.href} href={t.href} className="flex flex-col items-center gap-1">

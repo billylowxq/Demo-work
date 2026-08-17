@@ -169,7 +169,7 @@ export default function Profile() {
             </button>
           </div>
 
-          {mode === 'cloud' && (
+          {!isGuest && (
             <button
               onClick={() => signOut()}
               className="cut tint mt-6 w-full cursor-pointer rounded-2xl py-3 text-sm font-bold"

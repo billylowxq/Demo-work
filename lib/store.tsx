@@ -2,13 +2,27 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { PLACES, REVIEWS, USERS, CURRENT_USER_ID } from './demo-data'
-import type { Place, Review, User, Vote } from './types'
+import type {
+  ActionResult, AdminAction, AdminUser, Place, Review, ReviewStatus, User, UserStatus, Vote,
+} from './types'
 import { auditReview, type AuditResult } from './audit'
 import { POINTS, applyVoteToAuthor, enforceStatus } from './scoring'
+import {
+  checkAdminGrant, checkCredibility, checkReviewStatus, checkUserStatus, creditForTransition,
+} from './admin-rules'
 import { CLOUD_ENABLED, supabase } from './supabase/client'
 import * as repo from './repo'
 
 const STORAGE_KEY = 'honest-app:v1'
+
+/** Who becomes an admin in prototype mode. In cloud mode this list lives
+ *  in the admin_allowlist table and the client never sees it — here it is
+ *  visible by necessity, which is one more reason prototype mode is not
+ *  something to expose publicly. */
+const LOCAL_ADMIN_ALLOWLIST = ['billy@ark.tg']
+
+const OTP_TTL_MS = 10 * 60 * 1000
+const OTP_RESEND_MS = 45 * 1000
 
 /** Stand-in profile for a signed-out visitor in cloud mode. Browsing is
  *  open to everyone; writing and voting are not. */
@@ -23,11 +37,21 @@ const GUEST: User = {
   status: 'active',
 }
 
+export interface PendingOtp {
+  email: string
+  sentAt: number
+  /** Prototype mode only: there is no mail server, so the code is shown
+   *  on screen. Never populated when a database is configured. */
+  devCode?: string
+  attempts: number
+}
+
 interface State {
   users: Record<string, User>
   places: Place[]
   reviews: Review[]
   votes: Vote[]
+  adminActions: AdminAction[]
   currentUserId: string
   /** First-run flow: welcome seen, then a category chosen. */
   onboarded: boolean
@@ -39,19 +63,38 @@ interface Ctx extends State {
   ready: boolean
   mode: 'local' | 'cloud'
   isGuest: boolean
+  isAdmin: boolean
   error: string | null
   reviewsFor: (placeId: string) => Review[]
   liveReviewsFor: (placeId: string) => Review[]
+  visiblePlaces: Place[]
   myVote: (reviewId: string) => 1 | -1 | 0
   castVote: (reviewId: string, value: 1 | -1) => void
   submitReview: (placeId: string, rating: number, body: string) => AuditResult
   previewAudit: (placeId: string, body: string) => AuditResult
-  adminSetStatus: (reviewId: string, status: Review['status']) => void
-  adminBan: (userId: string) => void
+
+  // ---- admin ----
+  adminUsers: AdminUser[] | null
+  loadAdminUsers: () => Promise<void>
+  adminSetReviewStatus: (reviewId: string, status: ReviewStatus, reason: string) => Promise<ActionResult>
+  adminSetUserStatus: (userId: string, status: UserStatus, reason: string) => Promise<ActionResult>
+  adminAdjustCredibility: (userId: string, delta: number, reason: string) => Promise<ActionResult>
+  adminSetAdmin: (userId: string, isAdmin: boolean, reason: string) => Promise<ActionResult>
+  adminUpsertPlace: (place: Partial<Place> & { name: string; lat: number; lng: number }, reason: string) => Promise<ActionResult>
+  adminSetPlaceHidden: (placeId: string, hidden: boolean, reason: string) => Promise<ActionResult>
+  adminMergePlaces: (fromId: string, intoId: string, reason: string) => Promise<ActionResult>
+
+  // ---- registration ----
+  otp: PendingOtp | null
+  requestOtp: (email: string) => Promise<ActionResult>
+  verifyOtp: (code: string) => Promise<ActionResult & { needsUsername?: boolean }>
+  completeRegistration: (username: string) => Promise<ActionResult>
+  cancelOtp: () => void
+  needsUsername: boolean
+
   switchUser: (userId: string) => void
   reset: () => void
   refresh: () => Promise<void>
-  signIn: (email: string) => Promise<{ ok: boolean; message: string }>
   signOut: () => Promise<void>
   completeWelcome: () => void
   setCategory: (id: string) => void
@@ -66,6 +109,7 @@ function localSeed(): State {
     places: PLACES,
     reviews: REVIEWS,
     votes: [],
+    adminActions: [],
     currentUserId: CURRENT_USER_ID,
     onboarded: false,
     category: null,
@@ -78,10 +122,25 @@ function emptyState(): State {
     places: [],
     reviews: [],
     votes: [],
+    adminActions: [],
     currentUserId: 'guest',
     onboarded: false,
     category: null,
   }
+}
+
+const ok = (message: string): ActionResult => ({ ok: true, message })
+const fail = (message: string): ActionResult => ({ ok: false, message })
+
+/** Database errors arrive as raw Postgres text. The useful part is the
+ *  message our own `raise exception` wrote; the rest is noise to a
+ *  moderator who just wants to know why the button did nothing. */
+function readableError(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e)
+  return raw
+    .replace(/^.*violates row-level security policy.*$/i, 'The database refused this — you do not have rights to it.')
+    .replace(/^new row violates.*$/i, 'The database refused this.')
+    .trim()
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -89,6 +148,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>(() => (CLOUD_ENABLED ? emptyState() : localSeed()))
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [adminUsers, setAdminUsers] = useState<AdminUser[] | null>(null)
+  const [otp, setOtp] = useState<PendingOtp | null>(null)
+  const [needsUsername, setNeedsUsername] = useState(false)
 
   const refresh = useCallback(async () => {
     if (mode !== 'cloud') return
@@ -101,11 +163,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         places: snap.places,
         reviews: snap.reviews,
         votes: snap.votes,
+        adminActions: snap.adminActions,
         currentUserId: snap.meId ?? 'guest',
       }))
+      // Signed in but no profile row yet: the OTP was verified and the
+      // username step is still outstanding.
+      if (snap.meId && !snap.users[snap.meId]) setNeedsUsername(true)
+      else setNeedsUsername(false)
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not reach the database')
+      setError(readableError(e))
     }
   }, [mode])
 
@@ -121,9 +188,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const raw = window.localStorage.getItem(STORAGE_KEY)
           if (raw && !cancelled) {
             const parsed = JSON.parse(raw) as Partial<State>
-            // Places always come from source, never from stale storage, so
-            // seed changes are picked up without the user clearing state.
-            setState({ ...localSeed(), ...parsed, places: PLACES })
+            /* Venues are merged rather than taken from either side alone.
+               Reading them only from the seed would throw away anything
+               added or hidden in the console; reading them only from
+               storage would freeze the venue list at whatever shipped the
+               day this browser first loaded the app. */
+            const merged = new Map((parsed.places ?? []).map((p) => [p.id, p]))
+            for (const p of PLACES) if (!merged.has(p.id)) merged.set(p.id, p)
+            setState({ ...localSeed(), ...parsed, places: [...merged.values()] })
           }
         } catch {
           /* corrupt payload — fall back to seed */
@@ -146,10 +218,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!ready || mode === 'cloud') return
     try {
-      const { users, reviews, votes, currentUserId, onboarded, category } = state
+      const { users, places, reviews, votes, adminActions, currentUserId, onboarded, category } = state
       window.localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ users, reviews, votes, currentUserId, onboarded, category })
+        JSON.stringify({ users, places, reviews, votes, adminActions, currentUserId, onboarded, category })
       )
     } catch {
       /* quota — non-fatal for a prototype */
@@ -157,12 +229,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [state, ready, mode])
 
   const value = useMemo<Ctx>(() => {
-    const isGuest = mode === 'cloud' && state.currentUserId === 'guest'
+    /* Prototype mode used to have no signed-out state at all: a seeded
+       account was always current, so /auth could only ever say "signed in
+       as …" and the registration flow was unreachable without a database.
+       Treating an unknown current user as a guest fixes that in both modes. */
+    const isGuest = state.currentUserId === 'guest' || !state.users[state.currentUserId]
     const me = state.users[state.currentUserId] ?? GUEST
+    const isAdmin = Boolean(me.isAdmin)
 
     const reviewsFor = (placeId: string) => state.reviews.filter((r) => r.placeId === placeId)
     const liveReviewsFor = (placeId: string) =>
       state.reviews.filter((r) => r.placeId === placeId && r.status === 'live')
+
+    // Hidden and merged venues vanish from the public app but stay in the
+    // console, which is what "nothing is deleted" has to mean in practice.
+    const visiblePlaces = isAdmin ? state.places : state.places.filter((p) => !p.hidden)
 
     const myVote = (reviewId: string) => {
       const v = state.votes.find((x) => x.reviewId === reviewId && x.voterId === state.currentUserId)
@@ -199,7 +280,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         repo
           .insertReview({ placeId, rating, body, status, auditScore: result.score, heldReason })
           .then(refresh)
-          .catch((e) => setError(e instanceof Error ? e.message : 'Could not save review'))
+          .catch((e) => setError(readableError(e)))
         return result
       }
 
@@ -239,7 +320,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         repo
           .writeVote(reviewId, value, myVote(reviewId))
           .then(refresh)
-          .catch((e) => setError(e instanceof Error ? e.message : 'Could not record vote'))
+          .catch((e) => setError(readableError(e)))
         return
       }
 
@@ -288,48 +369,446 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       })
     }
 
-    const adminSetStatus = (reviewId: string, status: Review['status']) => {
+    /* ---------------------------------------------------------------
+       Admin
+    ---------------------------------------------------------------- */
+
+    const logLocal = (
+      s: State,
+      action: string,
+      targetType: AdminAction['targetType'],
+      targetId: string | null,
+      targetLabel: string | null,
+      reason: string,
+      meta: Record<string, unknown> = {}
+    ): AdminAction[] => [
+      {
+        id: (s.adminActions[0]?.id ?? 0) + 1,
+        actorId: s.currentUserId,
+        actorName: s.users[s.currentUserId]?.username ?? 'unknown',
+        action,
+        targetType,
+        targetId,
+        targetLabel,
+        reason: reason.trim() || null,
+        meta,
+        createdAt: new Date().toISOString(),
+      },
+      ...s.adminActions,
+    ]
+
+    const requireAdmin = (): ActionResult | null =>
+      isAdmin ? null : fail('Admin privileges required.')
+
+    async function run(cloud: () => Promise<unknown>, local: () => ActionResult, done: string): Promise<ActionResult> {
       if (mode === 'cloud') {
-        repo
-          .setReviewStatus(reviewId, status)
-          .then(refresh)
-          .catch((e) => setError(e instanceof Error ? e.message : 'Could not update review'))
-        return
+        try {
+          await cloud()
+          await refresh()
+          return ok(done)
+        } catch (e) {
+          return fail(readableError(e))
+        }
       }
-
-      setState((s) => {
-        const review = s.reviews.find((r) => r.id === reviewId)
-        if (!review) return s
-        const users = { ...s.users }
-        const author = users[review.authorId]
-
-        if (status === 'removed' && review.status !== 'removed') {
-          users[review.authorId] = enforceStatus({
-            ...author,
-            credibility: author.credibility + POINTS.reviewRemoved,
-          })
-        }
-        if (status === 'live' && review.status === 'held') {
-          users[review.authorId] = enforceStatus({
-            ...author,
-            credibility: author.credibility + POINTS.reviewLive,
-            verifiedReviews: author.verifiedReviews + 1,
-          })
-        }
-
-        return { ...s, users, reviews: s.reviews.map((r) => (r.id === reviewId ? { ...r, status } : r)) }
-      })
+      return local()
     }
 
-    const adminBan = (userId: string) => {
-      if (mode === 'cloud') {
-        repo
-          .banUser(userId)
-          .then(refresh)
-          .catch((e) => setError(e instanceof Error ? e.message : 'Could not ban user'))
+    const adminSetReviewStatus = async (reviewId: string, status: ReviewStatus, reason: string) => {
+      const guard = requireAdmin()
+      if (guard) return guard
+      const review = state.reviews.find((r) => r.id === reviewId)
+      const invalid = checkReviewStatus(review, status, reason)
+      if (invalid) return invalid
+
+      return run(
+        () => repo.setReviewStatus(reviewId, status, reason),
+        () => {
+          setState((s) => {
+            const r = s.reviews.find((x) => x.id === reviewId)
+            if (!r) return s
+            const isFirst = !s.reviews.some(
+              (x) => x.placeId === r.placeId && x.status === 'live' && x.id !== r.id
+            )
+            const move = creditForTransition(r.status, status, isFirst)
+            const users = { ...s.users }
+            const author = users[r.authorId]
+            if (author && (move.credibility || move.verified)) {
+              users[r.authorId] = enforceStatus({
+                ...author,
+                credibility: author.credibility + move.credibility,
+                verifiedReviews: Math.max(0, author.verifiedReviews + move.verified),
+              })
+            }
+            const place = s.places.find((p) => p.id === r.placeId)
+            return {
+              ...s,
+              users,
+              reviews: s.reviews.map((x) =>
+                x.id === reviewId
+                  ? {
+                      ...x,
+                      status,
+                      moderationReason: reason.trim() || undefined,
+                      moderatedBy: s.currentUserId,
+                      moderatedAt: new Date().toISOString(),
+                    }
+                  : x
+              ),
+              adminActions: logLocal(s, `review.${status}`, 'review', reviewId, place?.name ?? null, reason, {
+                from: r.status,
+                to: status,
+              }),
+            }
+          })
+          return ok(`Review ${status}.`)
+        },
+        `Review ${status}.`
+      )
+    }
+
+    const adminSetUserStatus = async (userId: string, status: UserStatus, reason: string) => {
+      const guard = requireAdmin()
+      if (guard) return guard
+      const invalid = checkUserStatus(me, state.users[userId], status, reason)
+      if (invalid) return invalid
+
+      return run(
+        () => repo.setUserStatus(userId, status, reason),
+        () => {
+          setState((s) => {
+            const target = s.users[userId]
+            return {
+              ...s,
+              users: {
+                ...s.users,
+                [userId]: { ...target, status, statusReason: reason.trim() || undefined },
+              },
+              adminActions: logLocal(s, `user.${status}`, 'user', userId, target.username, reason, {
+                from: target.status,
+                to: status,
+              }),
+            }
+          })
+          return ok(`Account ${status}.`)
+        },
+        `Account ${status}.`
+      )
+    }
+
+    const adminAdjustCredibility = async (userId: string, delta: number, reason: string) => {
+      const guard = requireAdmin()
+      if (guard) return guard
+      const invalid = checkCredibility(state.users[userId], delta, reason)
+      if (invalid) return invalid
+
+      return run(
+        () => repo.adjustCredibility(userId, delta, reason),
+        () => {
+          setState((s) => {
+            const target = s.users[userId]
+            return {
+              ...s,
+              users: {
+                ...s.users,
+                [userId]: enforceStatus({ ...target, credibility: target.credibility + delta }),
+              },
+              adminActions: logLocal(s, 'user.credibility', 'user', userId, target.username, reason, {
+                delta,
+                from: target.credibility,
+                to: target.credibility + delta,
+              }),
+            }
+          })
+          return ok(`Credibility adjusted by ${delta > 0 ? '+' : ''}${delta}.`)
+        },
+        `Credibility adjusted by ${delta > 0 ? '+' : ''}${delta}.`
+      )
+    }
+
+    const adminSetAdmin = async (userId: string, grant: boolean, reason: string) => {
+      const guard = requireAdmin()
+      if (guard) return guard
+      const admins = Object.values(state.users).filter((u) => u.isAdmin)
+      const invalid = checkAdminGrant(me, state.users[userId], grant, reason, admins)
+      if (invalid) return invalid
+
+      return run(
+        () => repo.setAdmin(userId, grant, reason),
+        () => {
+          setState((s) => {
+            const target = s.users[userId]
+            return {
+              ...s,
+              users: { ...s.users, [userId]: { ...target, isAdmin: grant } },
+              adminActions: logLocal(
+                s,
+                grant ? 'user.admin_granted' : 'user.admin_revoked',
+                'user',
+                userId,
+                target.username,
+                reason
+              ),
+            }
+          })
+          return ok(grant ? 'Admin rights granted.' : 'Admin rights revoked.')
+        },
+        grant ? 'Admin rights granted.' : 'Admin rights revoked.'
+      )
+    }
+
+    const adminUpsertPlace = async (
+      place: Partial<Place> & { name: string; lat: number; lng: number },
+      reason: string
+    ) => {
+      const guard = requireAdmin()
+      if (guard) return guard
+      if (!place.name.trim()) return fail('A venue needs a name.')
+      if (!Number.isFinite(place.lat) || Math.abs(place.lat) > 90) return fail('Latitude looks wrong.')
+      if (!Number.isFinite(place.lng) || Math.abs(place.lng) > 180) return fail('Longitude looks wrong.')
+
+      return run(
+        () => repo.upsertPlace(place, reason),
+        () => {
+          setState((s) => {
+            const editing = place.id ? s.places.find((p) => p.id === place.id) : undefined
+            const next: Place = {
+              id: place.id ?? `p-${Date.now()}`,
+              name: place.name.trim(),
+              cuisine: place.cuisine?.trim() || 'Food',
+              area: place.area?.trim() || 'Kuala Lumpur',
+              address: place.address?.trim() || '',
+              lat: place.lat,
+              lng: place.lng,
+              priceBand: (place.priceBand ?? editing?.priceBand ?? 2) as Place['priceBand'],
+              hidden: editing?.hidden ?? false,
+            }
+            return {
+              ...s,
+              places: editing ? s.places.map((p) => (p.id === next.id ? next : p)) : [...s.places, next],
+              adminActions: logLocal(
+                s,
+                editing ? 'place.updated' : 'place.created',
+                'place',
+                next.id,
+                next.name,
+                reason
+              ),
+            }
+          })
+          return ok(place.id ? 'Venue updated.' : 'Venue added.')
+        },
+        place.id ? 'Venue updated.' : 'Venue added.'
+      )
+    }
+
+    const adminSetPlaceHidden = async (placeId: string, hidden: boolean, reason: string) => {
+      const guard = requireAdmin()
+      if (guard) return guard
+      if (hidden && !reason.trim()) return fail('A reason is required when hiding a venue.')
+
+      return run(
+        () => repo.setPlaceHidden(placeId, hidden, reason),
+        () => {
+          setState((s) => {
+            const target = s.places.find((p) => p.id === placeId)
+            return {
+              ...s,
+              places: s.places.map((p) => (p.id === placeId ? { ...p, hidden } : p)),
+              adminActions: logLocal(
+                s,
+                hidden ? 'place.hidden' : 'place.restored',
+                'place',
+                placeId,
+                target?.name ?? null,
+                reason
+              ),
+            }
+          })
+          return ok(hidden ? 'Venue hidden.' : 'Venue restored.')
+        },
+        hidden ? 'Venue hidden.' : 'Venue restored.'
+      )
+    }
+
+    const adminMergePlaces = async (fromId: string, intoId: string, reason: string) => {
+      const guard = requireAdmin()
+      if (guard) return guard
+      if (fromId === intoId) return fail('Cannot merge a venue into itself.')
+      if (!reason.trim()) return fail('A reason is required for a merge.')
+
+      return run(
+        () => repo.mergePlaces(fromId, intoId, reason),
+        () => {
+          setState((s) => {
+            const src = s.places.find((p) => p.id === fromId)
+            const dst = s.places.find((p) => p.id === intoId)
+            if (!src || !dst) return s
+            const targetAuthors = new Set(
+              s.reviews.filter((r) => r.placeId === intoId).map((r) => r.authorId)
+            )
+            let moved = 0
+            let removed = 0
+            const reviews = s.reviews.map((r) => {
+              if (r.placeId !== fromId) return r
+              if (targetAuthors.has(r.authorId)) {
+                removed += 1
+                return { ...r, status: 'removed' as const, moderationReason: 'Duplicate review after venue merge' }
+              }
+              moved += 1
+              return { ...r, placeId: intoId }
+            })
+            return {
+              ...s,
+              reviews,
+              places: s.places.map((p) => (p.id === fromId ? { ...p, hidden: true, mergedInto: intoId } : p)),
+              adminActions: logLocal(s, 'place.merged', 'place', fromId, src.name, reason, {
+                into: intoId,
+                into_name: dst.name,
+                reviews_moved: moved,
+                duplicates_removed: removed,
+              }),
+            }
+          })
+          return ok('Venues merged.')
+        },
+        'Venues merged.'
+      )
+    }
+
+    const loadAdminUsers = async () => {
+      if (!isAdmin) return
+      if (mode !== 'cloud') {
+        setAdminUsers(
+          Object.values(state.users).map((u) => ({
+            ...u,
+            email: `${u.username.toLowerCase()}@prototype.local`,
+            reviewCount: state.reviews.filter((r) => r.authorId === u.id).length,
+          }))
+        )
         return
       }
-      setState((s) => ({ ...s, users: { ...s.users, [userId]: { ...s.users[userId], status: 'banned' } } }))
+      try {
+        setAdminUsers(await repo.listAdminUsers())
+      } catch (e) {
+        setError(readableError(e))
+      }
+    }
+
+    /* ---------------------------------------------------------------
+       Registration: email → 6-digit code → username
+    ---------------------------------------------------------------- */
+
+    const requestOtp = async (email: string): Promise<ActionResult> => {
+      const addr = email.trim().toLowerCase()
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(addr)) return fail('That does not look like an email address.')
+      if (otp && Date.now() - otp.sentAt < OTP_RESEND_MS) {
+        const wait = Math.ceil((OTP_RESEND_MS - (Date.now() - otp.sentAt)) / 1000)
+        return fail(`Wait ${wait}s before asking for another code.`)
+      }
+
+      if (mode === 'cloud') {
+        const sb = supabase()
+        if (!sb) return fail('Cloud mode is off — no database configured.')
+        const { error: e } = await sb.auth.signInWithOtp({ email: addr, options: { shouldCreateUser: true } })
+        if (e) return fail(e.message)
+        setOtp({ email: addr, sentAt: Date.now(), attempts: 0 })
+        return ok(`We sent a 6-digit code to ${addr}.`)
+      }
+
+      // Prototype mode: no mail server exists, so the code is generated
+      // here and shown on screen. The rest of the flow is identical.
+      const code = String(Math.floor(100000 + Math.random() * 900000))
+      setOtp({ email: addr, sentAt: Date.now(), devCode: code, attempts: 0 })
+      return ok(`Prototype mode: your code is ${code}`)
+    }
+
+    const verifyOtp = async (code: string): Promise<ActionResult & { needsUsername?: boolean }> => {
+      const token = code.replace(/\D/g, '')
+      if (!otp) return fail('Ask for a code first.')
+      if (token.length !== 6) return fail('Enter the 6-digit code.')
+      if (Date.now() - otp.sentAt > OTP_TTL_MS) return fail('That code has expired. Ask for a new one.')
+      if (otp.attempts >= 5) return fail('Too many attempts. Ask for a new code.')
+
+      if (mode === 'cloud') {
+        const sb = supabase()
+        if (!sb) return fail('Cloud mode is off.')
+        const { error: e } = await sb.auth.verifyOtp({ email: otp.email, token, type: 'email' })
+        if (e) {
+          setOtp({ ...otp, attempts: otp.attempts + 1 })
+          return fail(e.message)
+        }
+        const exists = await repo.hasProfile()
+        setOtp(null)
+        await refresh()
+        setNeedsUsername(!exists)
+        return { ok: true, message: exists ? 'Signed in.' : 'Email verified.', needsUsername: !exists }
+      }
+
+      if (token !== otp.devCode) {
+        setOtp({ ...otp, attempts: otp.attempts + 1 })
+        return fail(`That code is not right. ${4 - otp.attempts} attempts left.`)
+      }
+      const existing = Object.values(state.users).find(
+        (u) => u.username.toLowerCase() === otp.email.split('@')[0].toLowerCase()
+      )
+      if (existing) {
+        setState((s) => ({ ...s, currentUserId: existing.id }))
+        setOtp(null)
+        return { ok: true, message: 'Signed in.', needsUsername: false }
+      }
+      setNeedsUsername(true)
+      return { ok: true, message: 'Email verified.', needsUsername: true }
+    }
+
+    const completeRegistration = async (username: string): Promise<ActionResult> => {
+      const name = username.trim()
+      if (!/^[A-Za-z0-9_]{3,24}$/.test(name)) {
+        return fail('3–24 characters, letters, numbers and underscores only.')
+      }
+      if (Object.values(state.users).some((u) => u.username.toLowerCase() === name.toLowerCase())) {
+        return fail('That username is taken.')
+      }
+
+      if (mode === 'cloud') {
+        try {
+          await repo.ensureProfile(name)
+          await refresh()
+          setNeedsUsername(false)
+          setOtp(null)
+          return ok('Account ready.')
+        } catch (e) {
+          return fail(readableError(e))
+        }
+      }
+
+      const email = otp?.email ?? ''
+      const id = `u-${Date.now()}`
+      setState((s) => ({
+        ...s,
+        users: {
+          ...s.users,
+          [id]: {
+            id,
+            username: name,
+            joinedAt: new Date().toISOString(),
+            credibility: 0,
+            verifiedReviews: 0,
+            upvotesReceived: 0,
+            downvotesReceived: 0,
+            status: 'active',
+            isAdmin: LOCAL_ADMIN_ALLOWLIST.includes(email),
+          },
+        },
+        currentUserId: id,
+      }))
+      setNeedsUsername(false)
+      setOtp(null)
+      return ok('Account ready.')
+    }
+
+    const cancelOtp = () => {
+      setOtp(null)
+      setNeedsUsername(false)
     }
 
     // Prototype-only affordances; inert in cloud mode where identity is real.
@@ -350,21 +829,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setState(localSeed())
     }
 
-    const signIn = async (email: string) => {
-      const sb = supabase()
-      if (!sb) return { ok: false, message: 'Cloud mode is off — no database configured.' }
-      const { error } = await sb.auth.signInWithOtp({
-        email,
-        options: { emailRedirectTo: typeof window !== 'undefined' ? window.location.origin : undefined },
-      })
-      return error
-        ? { ok: false, message: error.message }
-        : { ok: true, message: 'Check your email for a sign-in link.' }
-    }
-
     const signOut = async () => {
-      await supabase()?.auth.signOut()
-      await refresh()
+      if (mode === 'cloud') {
+        await supabase()?.auth.signOut()
+        await refresh()
+      } else {
+        // Prototype mode has no session to end, so signing out just drops
+        // the current identity. The account switcher on the profile page
+        // is how you get back to a seeded persona.
+        setState((s) => ({ ...s, currentUserId: 'guest' }))
+      }
+      setOtp(null)
+      setNeedsUsername(false)
+      setAdminUsers(null)
     }
 
     return {
@@ -373,25 +850,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ready,
       mode,
       isGuest,
+      isAdmin,
       error,
       reviewsFor,
       liveReviewsFor,
+      visiblePlaces,
       myVote,
       castVote,
       submitReview,
       previewAudit,
-      adminSetStatus,
-      adminBan,
+      adminUsers,
+      loadAdminUsers,
+      adminSetReviewStatus,
+      adminSetUserStatus,
+      adminAdjustCredibility,
+      adminSetAdmin,
+      adminUpsertPlace,
+      adminSetPlaceHidden,
+      adminMergePlaces,
+      otp,
+      requestOtp,
+      verifyOtp,
+      completeRegistration,
+      cancelOtp,
+      needsUsername,
       switchUser,
       reset,
       refresh,
-      signIn,
       signOut,
       completeWelcome,
       setCategory,
       restartOnboarding,
     }
-  }, [state, ready, mode, error, refresh])
+  }, [state, ready, mode, error, refresh, adminUsers, otp, needsUsername])
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
 }

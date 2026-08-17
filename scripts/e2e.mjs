@@ -72,8 +72,21 @@ await page.waitForTimeout(400)
 check('cannot vote on own review', await page.locator('text=You wrote this').count() > 0)
 
 // --- admin queue ----------------------------------------------------------
+// The console is admin-only now, so a normal account must be refused and
+// the queue checked from an account that actually has the rights.
 await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' })
 await page.waitForTimeout(500)
+check('console refuses a normal account', await page.locator('text=is not an administrator').count() > 0)
+
+await page.evaluate(() => {
+  const s = JSON.parse(window.localStorage.getItem('honest-app:v1') ?? '{}')
+  s.currentUserId = 'admin'
+  window.localStorage.setItem('honest-app:v1', JSON.stringify(s))
+})
+await page.goto(`${BASE}/admin`, { waitUntil: 'networkidle' })
+await page.waitForTimeout(600)
+await page.locator('button', { hasText: 'Queue' }).first().click()
+await page.waitForTimeout(400)
 check('moderation queue populated', await page.locator('text=Publish').count() > 0)
 
 // --- newcomer cannot downvote --------------------------------------------

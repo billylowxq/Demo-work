@@ -56,8 +56,13 @@ const visible = (page, sel) =>
   check('bottom tab bar is gone', !(await visible(page, 'nav.fixed')))
   check('rail shows credibility', (await page.locator('.rail >> text=credibility').count()) > 0)
 
+  // Logo + Discover + Leaderboard + Profile. Moderation is deliberately
+  // absent: this session is not an admin, and a tab that only ever answers
+  // "permission denied" is not navigation.
   const railLinks = await page.locator('.rail a').count()
-  check('rail carries every destination', railLinks >= 5, `${railLinks} links`)
+  check('rail carries every destination a normal account has', railLinks === 4, `${railLinks} links`)
+  check('the console is not advertised to non-admins',
+    (await page.locator('.rail a[href="/admin"]').count()) === 0)
 
   // Both panes at once — no list/map toggle above 1280.
   check('venue list is shown', (await page.locator('a[href^="/place/"]').count()) > 3)

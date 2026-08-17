@@ -13,14 +13,14 @@ type Sort = 'score' | 'reviews' | 'name'
 type Stat = { label: string; value: string; sub: string; tone: string }
 
 export default function Discover() {
-  const { places, reviews, users, me, ready } = useStore()
+  const { visiblePlaces, reviews, users, me, ready } = useStore()
   const [q, setQ] = useState('')
   const [area, setArea] = useState<string | null>(null)
   const [sort, setSort] = useState<Sort>('score')
   const [view, setView] = useState<'list' | 'map'>('list')
   const [picked, setPicked] = useState<string | null>(null)
 
-  const areas = useMemo(() => [...new Set(places.map((p) => p.area))].sort(), [places])
+  const areas = useMemo(() => [...new Set(visiblePlaces.map((p) => p.area))].sort(), [visiblePlaces])
 
   const scored = useMemo(() => {
     const byPlace = new Map<string, typeof reviews>()
@@ -29,8 +29,8 @@ export default function Discover() {
       arr.push(r)
       byPlace.set(r.placeId, arr)
     }
-    return places.map((p) => ({ place: p, score: scorePlace(byPlace.get(p.id) ?? [], users) }))
-  }, [places, reviews, users])
+    return visiblePlaces.map((p) => ({ place: p, score: scorePlace(byPlace.get(p.id) ?? [], users) }))
+  }, [visiblePlaces, reviews, users])
 
   const stats = useMemo(() => {
     const live = reviews.filter((r) => r.status === 'live')
@@ -54,7 +54,7 @@ export default function Discover() {
      drift out of step. */
   const deck: Stat[][] = [
     [
-      { label: 'Venues', value: String(places.length), sub: `${stats.covered} reviewed`, tone: C.blue },
+      { label: 'Venues', value: String(visiblePlaces.length), sub: `${stats.covered} reviewed`, tone: C.blue },
       { label: 'Reviews', value: String(stats.live.length), sub: 'live now', tone: C.gold },
       {
         label: 'Top score',
@@ -129,7 +129,7 @@ export default function Discover() {
               className="mt-2 inline-block rounded-full px-3 py-1 text-[12px] font-semibold text-[#fdf9f0] lg:mt-3"
               style={{ background: 'rgba(255,255,255,0.14)' }}
             >
-              {places.length} venues · {stats.live.length} verified reviews
+              {visiblePlaces.length} venues · {stats.live.length} verified reviews
             </span>
           </div>
           <Link

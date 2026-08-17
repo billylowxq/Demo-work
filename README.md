@@ -27,6 +27,31 @@ It runs with **no configuration**. The prototype ships with 24 real KL venues an
 > test community dynamics. Wire Supabase before recruiting more than a handful
 > of people.
 
+## Accounts, moderation and email
+
+Registration is email → 6-digit code → username, issued and verified by
+Supabase Auth. Moderation lives at `/admin` and is admin-only.
+
+Both need a database. With none configured the app stays in prototype
+mode and both still work — the OTP code is printed on screen instead of
+emailed, and the console runs against local state — so the whole thing is
+walkable before any of it is wired up. **[`SETUP.md`](./SETUP.md)** is the
+~15 minutes that makes it real.
+
+The rules that matter are enforced in Postgres, not in React:
+
+```bash
+./scripts/test-rls.sh    # 64 assertions against a throwaway Postgres
+```
+
+That script loads `supabase/schema.sql` into a real database and then
+attacks it as the role a browser gets: an ordinary account cannot set
+`is_admin`, award itself credibility, ban anyone, read the admin
+allowlist, or edit the audit log. There is no `service_role` key anywhere
+in the app — every privileged operation is a `security definer` function
+that checks the caller's admin flag itself and writes an audit row in the
+same transaction.
+
 ## Deploy to Vercel
 
 ```bash
@@ -101,6 +126,7 @@ Checks:
 
 ```bash
 node scripts/e2e-desktop.mjs        # rail, two-pane discover, phone unchanged
+node scripts/e2e-admin.mjs         # console, moderation, registration flow
 node scripts/shots-responsive.mjs   # every screen at 1440/1280/1024/820/390 → /tmp/shots
 ```
 
@@ -135,22 +161,27 @@ app/
   leaderboard/page.tsx     Credibility rankings
   profile/page.tsx         Your tier, points, review history
   admin/page.tsx           Moderation queue, remove, ban
+app/
+  admin/page.tsx           The console: queue, reviews, users, venues, log
+  auth/page.tsx            Register: email -> 6-digit code -> username
 components/
   AppFrame.tsx             Side rail + phone tab bar, chosen by media query
   SideNav.tsx              Desktop rail: navigation and standing
 lib/
+  admin-rules.ts           Admin rules, mirrored from schema.sql
   audit.ts                 The audit gate (pure, testable)
   scoring.ts               Tiers, weights, Bayesian venue scoring
   store.tsx                Client state + actions
   demo-data.ts             Seed venues, users, reviews
-supabase/schema.sql        Tables, triggers, RLS
+supabase/schema.sql        Tables, triggers, admin RPCs, RLS, grants
+scripts/test-rls.sh        Loads the schema into Postgres and attacks it
 scripts/seed-osm.mjs       OpenStreetMap → Supabase venue seeder
 ```
 
 ## Before public launch
 
 - [ ] Remove the account switcher and reset button in `app/profile/page.tsx`
-- [ ] Wire Supabase auth (email magic link) — credibility gates mean nothing
+- [ ] Work through [`SETUP.md`](./SETUP.md) — credibility gates mean nothing
       without real accounts
 - [ ] Terms of service and a working takedown route (defamation exposure is
       real in Malaysia)

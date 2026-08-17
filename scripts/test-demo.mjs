@@ -55,7 +55,7 @@ await page.screenshot({ path: '/tmp/demo-write.png', fullPage: false })
 for (const [href, marker] of [
   ['#/leaderboard', 'Leaderboard'],
   ['#/profile', 'Your profile'],
-  ['#/admin', 'Moderation'],
+  ['#/admin', 'Restricted area'],
 ]) {
   await page.goto(FILE + href, { waitUntil: 'load' })
   await page.waitForTimeout(900)
@@ -83,6 +83,20 @@ const widths = await page.evaluate(() =>
 )
 check('swipe works in demo file', widths[1] > widths[0], `before dot1=${w0}px → after [${widths.join(', ')}]`)
 await page.screenshot({ path: '/tmp/demo-home.png', fullPage: false })
+
+// The console itself, from an account that actually has the rights.
+await page.evaluate(() => {
+  const s = JSON.parse(window.localStorage.getItem('honest-app:v1') ?? '{}')
+  s.currentUserId = 'admin'
+  window.localStorage.setItem('honest-app:v1', JSON.stringify(s))
+})
+// A hash-only navigation does not reload the document, so the store would
+// keep the identity it booted with. Reload to pick the new one up.
+await page.goto(FILE + '#/admin', { waitUntil: 'load' })
+await page.reload({ waitUntil: 'load' })
+await page.waitForTimeout(1200)
+check('console opens for an admin', (await page.locator('text=Audit log').count()) > 0)
+check('console shows the queue count', (await page.locator('text=Overview').count()) > 0)
 
 /* ---- the same file, opened on a desktop ----
    The demo is the artefact people are actually sent, so the desktop

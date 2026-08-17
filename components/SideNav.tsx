@@ -45,7 +45,7 @@ const LINKS = [
 
 export default function SideNav() {
   const path = usePathname()
-  const { me, mode, isGuest } = useStore()
+  const { me, mode, isGuest, isAdmin } = useStore()
   const tier = tierFor(me.credibility)
   const next = TIERS[TIERS.findIndex((t) => t.id === tier.id) + 1]
   const progress = next
@@ -83,7 +83,7 @@ export default function SideNav() {
 
         {/* ---- primary navigation ---- */}
         <nav className="mt-8 space-y-1">
-          {LINKS.map((l) => {
+          {LINKS.filter((l) => l.href !== '/admin' || isAdmin).map((l) => {
             const active = l.href === '/' ? path === '/' : path.startsWith(l.href)
             return (
               <Link
